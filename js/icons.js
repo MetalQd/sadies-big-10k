@@ -73,9 +73,22 @@ const ICONS = {
     ]),
     pal: { X: "#4a2d1f", I: "#d98a9c", E: "#d4dc6a", P: "#140c07", K: "#ff9fbf", N: "#8a5a55", C: "#ff8fb8", Y: "#ffc6dc" },
   },
-  me: { // gear
-    map: (() => { const top = mirror(["....XX", ".X.XXX", ".XXLXX", "..XXXX", "XXXX..", "XXXX.."]); return [...top, ...[...top].reverse()]; })(),
-    pal: { X: "#b9a6e8", L: "#e6dcff" },
+  me: { // you, in a pink cat-ear hoodie
+    map: mirror([
+      ".H....",
+      ".HH...",
+      ".HIHHH",
+      ".HHHHH",
+      "HHSSSS",
+      "HSESSS",
+      "HSKSSS",
+      "HHSSSM",
+      ".HHSSS",
+      "..HHHH",
+      ".HHHHH",
+      "HHHHHH",
+    ]),
+    pal: { H: "#ff8fb8", I: "#ffd6e6", S: "#ffe3cc", E: "#4a2c1d", K: "#ffa3b5", M: "#c85a6e" },
   },
 };
 
