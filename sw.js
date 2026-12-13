@@ -1,5 +1,5 @@
 // Service worker: offline app shell + "share a screenshot to Sadie" (Android share target).
-const VERSION = "sadie-v4";
+const VERSION = "sadie-v5";
 const SHELL = [
   "./", "./index.html", "./css/style.css", "./manifest.webmanifest",
   "./js/app.js", "./js/config.js", "./js/store.js", "./js/rules.js", "./js/sprite.js", "./js/icons.js",
@@ -9,7 +9,7 @@ const SHELL = [
 const CDN_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com", "cdn.jsdelivr.net", "www.gstatic.com"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -39,9 +39,10 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
 
   // Our own files: network first (so updates show up), fall back to cache offline
+  // ("no-cache" = always check GitHub for a newer copy, so new pages never mix with old scripts)
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(e.request)
+      fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" })
         .then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); return res; })
         .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match("./index.html")))
     );

@@ -831,7 +831,12 @@ async function boot() {
   drawSprite($(".logo-sprite"));
   $$("canvas[data-icon]").forEach((c) => drawIcon(c, c.dataset.icon));
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("SW", e));
+    // an update was installed: reload once so the page and its scripts are the same version
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (hadController && !sessionStorage.getItem("sadie.reloaded")) { sessionStorage.setItem("sadie.reloaded", "1"); location.reload(); }
+    });
   }
   const firstVisit = !localStorage.getItem("sadie.introSeen");
   if (firstVisit) playIntro();
