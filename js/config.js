@@ -9,7 +9,7 @@ export const CONFIG = {
   goal: 10000,
   buyIn: 25,
   currency: "$",
-  startDate: "2027-01-01", // YYYY-MM-DD — day 1 of the challenge. Joining closes once day 1 is over.
+  startDate: "2027-01-03", // YYYY-MM-DD — day 1 of the challenge. Joining closes once day 1 is over.
 
   // You have until this hour (24h clock) the NEXT day to log a day's steps.
   // e.g. 12 → Monday's steps must be in by Tuesday 12:00 noon.
