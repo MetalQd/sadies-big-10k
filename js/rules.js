@@ -1,0 +1,92 @@
+// Survival rules — pure functions, no DOM. (Tested by tools/test-rules.mjs)
+
+export function dateKey(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+export function parseKey(key) { const [y, m, d] = key.split("-").map(Number); return new Date(y, m - 1, d); }
+export function addDays(key, n) { const d = parseKey(key); d.setDate(d.getDate() + n); return dateKey(d); }
+export function daysBetween(a, b) { return Math.round((parseKey(b) - parseKey(a)) / 86400000); }
+
+/** When a day's logging window closes: the next day at graceHour. */
+export function closeTime(key, graceHour) {
+  const d = parseKey(key); d.setDate(d.getDate() + 1); d.setHours(graceHour, 0, 0, 0); return d;
+}
+
+/** The most recent challenge day whose logging window has closed, or null. */
+export function lastClosedDay(cfg, now = new Date()) {
+  let k = dateKey(now);
+  // at most 2 days back is ever needed (grace < 24h)
+  for (let i = 0; i < 3; i++) {
+    if (now >= closeTime(k, cfg.graceHour)) return daysBetween(cfg.startDate, k) >= 0 ? k : null;
+    k = addDays(k, -1);
+  }
+  return null;
+}
+
+/** Challenge day number for a date (1-based), may be <= 0 before the start. */
+export function dayNumber(cfg, key) { return daysBetween(cfg.startDate, key) + 1; }
+
+/** Is a given day still editable right now? */
+export function isOpen(cfg, key, now = new Date()) {
+  return now < closeTime(key, cfg.graceHour) && key <= dateKey(now);
+}
+
+/** Registration is open until day 1's logging window closes. */
+export function registrationOpen(cfg, now = new Date()) {
+  return now < closeTime(cfg.startDate, cfg.graceHour);
+}
+
+/** For one player: { out: false } or { out: true, day, dayNum, steps } */
+export function playerStatus(cfg, player, now = new Date()) {
+  const last = lastClosedDay(cfg, now);
+  if (!last) return { out: false };
+  for (let k = cfg.startDate; k <= last; k = addDays(k, 1)) {
+    const steps = player.days?.[k] || 0;
+    if (steps < cfg.goal) return { out: true, day: k, dayNum: dayNumber(cfg, k), steps };
+  }
+  return { out: false };
+}
+
+/**
+ * Whole-game summary.
+ * Champion rules: last player standing wins. If every remaining player is knocked out
+ * on the same day, whoever walked the most that day wins (exact ties split the pot).
+ */
+export function gameSummary(cfg, players, now = new Date()) {
+  const entrants = players.filter((p) => p.name);
+  const statuses = new Map(entrants.map((p) => [p.id, playerStatus(cfg, p, now)]));
+  const alive = entrants.filter((p) => !statuses.get(p.id).out);
+  const pot = entrants.length * cfg.buyIn;
+  const started = dateKey(now) >= cfg.startDate;
+  const last = lastClosedDay(cfg, now);
+  let champions = [];
+  if (last && entrants.length >= 2) {
+    if (alive.length === 1) champions = alive;
+    else if (alive.length === 0) {
+      const lastOut = entrants.map((p) => statuses.get(p.id).day).sort().at(-1);
+      const finalists = entrants.filter((p) => statuses.get(p.id).day === lastOut);
+      const top = Math.max(...finalists.map((p) => p.days?.[lastOut] || 0));
+      champions = finalists.filter((p) => (p.days?.[lastOut] || 0) === top);
+    }
+  }
+  return { entrants, alive, statuses, pot, started, lastClosed: last, champions, over: champions.length > 0 };
+}
+
+export function currentStreak(player, goal, today) {
+  let k = today;
+  if ((player.days?.[k] || 0) < goal) k = addDays(k, -1);
+  let n = 0;
+  while ((player.days?.[k] || 0) >= goal) { n++; k = addDays(k, -1); }
+  return n;
+}
+
+export function bestStreak(player, goal) {
+  const keys = Object.keys(player.days || {}).filter((k) => player.days[k] >= goal).sort();
+  let best = 0, run = 0, prev = null;
+  for (const k of keys) { run = prev && addDays(prev, 1) === k ? run + 1 : 1; best = Math.max(best, run); prev = k; }
+  return best;
+}
+
+export function totalSteps(player, fromKey = null) {
+  return Object.entries(player.days || {}).reduce((s, [k, v]) => (!fromKey || k >= fromKey ? s + (v || 0) : s), 0);
+}

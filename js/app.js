@@ -1,0 +1,854 @@
+import { CONFIG } from "./config.js";
+import { createStore } from "./store.js";
+import { drawSprite } from "./sprite.js";
+import * as R from "./rules.js";
+import { createGame } from "./game.js";
+import { ding, isMuted, setMuted, unlockAudio, startIntroMusic } from "./sound.js";
+
+// ───────────────────────── helpers ─────────────────────────
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (n) => Math.round(n || 0).toLocaleString();
+const money = (n) => `${CONFIG.currency}${fmt(n)}`;
+const params = new URLSearchParams(location.search);
+const GOAL = CONFIG.goal;
+
+// Preview the app at another moment: ?now=2027-01-06T10:00 — local testing only,
+// so nobody can time-travel on the real site to edit a locked day.
+const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
+const nowOffset = isLocal && params.get("now") && !isNaN(new Date(params.get("now"))) ? new Date(params.get("now")) - Date.now() : 0;
+const NOW = () => new Date(Date.now() + nowOffset);
+const TODAY = () => R.dateKey(NOW());
+
+const challengeId = (params.get("c") || CONFIG.challengeId).toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40) || "sadie-squad";
+
+const COLORS = ["#ff8fb8", "#ff9f6b", "#f2c94c", "#7ccf9a", "#6fc3e8", "#9b8cff", "#d68fd6", "#8a5a44"];
+const S = {
+  store: null, uid: null, players: [], viewDate: TODAY(), board: "survival", tab: "today",
+  sadie: null, stage: null, game: null, todayDirty: false,
+  demoFriends: localStorage.getItem("sadie.demoFriends") !== "0",
+};
+
+const hash = (str) => { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+const dayLabel = (k) => {
+  const t = TODAY();
+  if (k === t) return "TODAY";
+  if (k === R.addDays(t, -1)) return "YESTERDAY";
+  return R.parseKey(k).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }).toUpperCase();
+};
+const prettyDate = (k) => R.parseKey(k).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+const initials = (name) => (name || "?").trim().slice(0, 1).toUpperCase();
+const until = (date) => {
+  const ms = Math.max(0, date - NOW());
+  const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
+  return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${h}h ${m}m`;
+};
+
+// ───────────────────────── data ─────────────────────────
+function demoPlayers() {
+  if (S.store?.mode !== "demo" || !S.demoFriends) return [];
+  const today = TODAY();
+  const from = today < CONFIG.startDate ? R.addDays(today, -6) : CONFIG.startDate;
+  const friends = [
+    { id: "demo-mochi", name: "Mochi (demo)", color: "#9b8cff", game: 41, missOn: null },
+    { id: "demo-bean", name: "Bean (demo)", color: "#7ccf9a", game: 18, missOn: 9 },
+    { id: "demo-pickle", name: "Pickle (demo)", color: "#f2c94c", game: 63, missOn: 3 },
+  ];
+  return friends.map((f) => {
+    const days = {}, proof = {};
+    for (let k = from, i = 1; k <= today; k = R.addDays(k, 1), i++) {
+      let n = Math.round(GOAL + 200 + hash(f.id + k) * 6000);
+      if (f.missOn && R.dayNumber(CONFIG, k) === f.missOn) n = 6000 + Math.round(hash(k) * 3000);
+      if (k === today) n = Math.round(n * Math.min(1, NOW().getHours() / 20));
+      days[k] = n; proof[k] = hash(k + f.id) > 0.3;
+    }
+    return { ...f, days, proof, demo: true };
+  });
+}
+const allPlayers = () => [...S.players.filter((p) => p.name), ...demoPlayers()];
+const getMe = () => S.players.find((p) => p.id === S.uid && p.name) || null;
+const stepsOf = (p, k) => p?.days?.[k] || 0;
+const summary = () => R.gameSummary(CONFIG, allPlayers(), NOW());
+
+// ───────────────────────── UI bits ─────────────────────────
+let toastTimer;
+function toast(msg, ms = 2600) {
+  const t = $("#toast");
+  t.innerHTML = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), ms);
+}
+
+function confetti(n = 70) {
+  const colors = ["#ff8fb8", "#ffe08a", "#a6e6cf", "#cdbbff", "#bfe4ff", "#ff6f9f"];
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement("i");
+    c.className = "confetti";
+    c.style.left = Math.random() * 100 + "vw";
+    c.style.background = colors[i % colors.length];
+    c.style.animationDuration = 1.6 + Math.random() * 1.8 + "s";
+    c.style.animationDelay = Math.random() * 0.5 + "s";
+    document.body.appendChild(c);
+    setTimeout(() => c.remove(), 4200);
+  }
+}
+
+function modal(html, { onClose, dismissable = true } = {}) {
+  const back = document.createElement("div");
+  back.className = "modal-back";
+  back.innerHTML = `<div class="modal px" role="dialog" aria-modal="true">${dismissable ? '<button class="x" aria-label="Close">✕</button>' : ""}${html}</div>`;
+  const close = () => { back.remove(); onClose?.(); };
+  if (dismissable) {
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    $(".x", back).onclick = close;
+  }
+  $("#modalRoot").appendChild(back);
+  return { el: $(".modal", back), close };
+}
+
+function avatar(p, size = 40) {
+  const out = p._out ? '<span class="ghost">💤</span>' : p._champ ? '<span class="ghost">👑</span>' : "";
+  return `<div class="av" style="background:${esc(p.color || "#ff8fb8")};width:${size}px;height:${size}px">${esc(initials(p.name))}${out}</div>`;
+}
+
+let bubbleTimer;
+function say(text, ms = 3800) {
+  const b = $("#bubble");
+  b.textContent = text; b.hidden = false;
+  clearTimeout(bubbleTimer);
+  bubbleTimer = setTimeout(() => (b.hidden = true), ms);
+}
+function sadieLine() {
+  const me = getMe();
+  const n = stepsOf(me, TODAY());
+  const h = NOW().getHours();
+  if (!me) return "Mrrp? Join the challenge! I'm the referee 🐾";
+  const st = R.playerStatus(CONFIG, me, NOW());
+  if (st.out) return ["You're out… but I still love you 💕", "Nap club! Welcome 💤", "Cheer the others on! 📣"][Math.floor(Math.random() * 3)];
+  if (h >= 22 || h < 6) return n >= GOAL ? "Safe! Now sleep… zzz 💤" : "It's late! Steps first, then sleep 😾";
+  if (n >= GOAL) return ["10K!! You're SAFE 💖", "I'm so proud I could knock something off a table 🏆", "Treats for everyone! 🐟"][Math.floor(Math.random() * 3)];
+  if (n >= GOAL * 0.75) return `Only ${fmt(GOAL - n)} to go! Almost safe! 🔥`;
+  if (n >= GOAL * 0.4) return "Halfway-ish! Keep those paws moving 🐾";
+  return ["Walkies?? 👀", "10,000 steps or you're OUT. No pressure 😼", "I walked to my food bowl. Your turn 🍽️", "Mrrp! Let's go!"][Math.floor(Math.random() * 4)];
+}
+
+// ───────────────────────── TODAY ─────────────────────────
+function statusBanner(me, g) {
+  const today = TODAY();
+  const close = R.closeTime(today, CONFIG.graceHour);
+  if (!g.started) {
+    const d = R.daysBetween(today, CONFIG.startDate);
+    return `<div class="status px">
+      <div class="big">${d === 1 ? "STARTS TOMORROW" : `STARTS IN ${d} DAYS`}</div><span class="pill wait">SIGN-UPS OPEN</span>
+      <div class="sub">Day 1 is <b>${esc(prettyDate(CONFIG.startDate))}</b>. Pot so far: <b>${money(g.pot)}</b> (${g.entrants.length} ${g.entrants.length === 1 ? "player" : "players"}).<br><span class="muted small">Practice logging now — practice days don't count.</span></div>
+    </div>`;
+  }
+  if (g.over) {
+    const names = g.champions.map((p) => esc(p.name)).join(" & ");
+    return `<div class="status px"><div class="big">🏆 GAME OVER</div><span class="pill wait">FINAL</span>
+      <div class="sub"><b>${names}</b> ${g.champions.length > 1 ? "split" : "won"} the <b>${money(g.pot)}</b> pot!</div></div>`;
+  }
+  const dayN = R.dayNumber(CONFIG, today);
+  if (!me) {
+    return `<div class="status px"><div class="big">DAY ${dayN}</div><span class="pill wait">SPECTATING</span>
+      <div class="sub">${g.alive.length}/${g.entrants.length} still standing · pot <b>${money(g.pot)}</b></div></div>`;
+  }
+  const st = g.statuses.get(me.id) || R.playerStatus(CONFIG, me, NOW());
+  if (st.out) {
+    return `<div class="status px"><div class="big">NAP TIME 💤</div><span class="pill out">OUT</span>
+      <div class="sub">You were knocked out on day ${st.dayNum} with ${fmt(st.steps)} steps. You can still log for fun &amp; cheer on the ${g.alive.length} survivors. Pot: <b>${money(g.pot)}</b></div></div>`;
+  }
+  const y = R.addDays(today, -1);
+  const yOpen = R.dayNumber(CONFIG, y) >= 1 && R.isOpen(CONFIG, y, NOW()) && stepsOf(me, y) < GOAL;
+  const warn = yOpen
+    ? `<br>⚠️ <b>Yesterday isn't safe yet!</b> Log it in the next ${until(R.closeTime(y, CONFIG.graceHour))} or you're out.`
+    : stepsOf(me, today) >= GOAL ? "<br>✅ Today is SAFE. Nice." : `<br>⏰ Today's steps are due in ${until(close)}.`;
+  return `<div class="status px"><div class="big">DAY ${dayN}</div><span class="pill">ALIVE 💖</span>
+    <div class="sub">${g.alive.length}/${g.entrants.length} still standing · pot <b>${money(g.pot)}</b>${warn}</div></div>`;
+}
+
+function badgesFor(me) {
+  const best = Math.max(0, ...Object.values(me?.days || {}));
+  const bs = R.bestStreak(me || {}, GOAL);
+  const total = R.totalSteps(me || {});
+  const list = [
+    ["🐾", "FIRST PAW", total > 0],
+    ["⭐", "10K CLUB", best >= GOAL],
+    ["🔥", "3 DAY STREAK", bs >= 3],
+    ["👑", "7 DAY STREAK", bs >= 7],
+    ["⚡", "20K ZOOMIES", best >= 20000],
+    ["🏔️", "100K TOTAL", total >= 100000],
+    ["📸", "PROOF PRO", Object.values(me?.proof || {}).filter(Boolean).length >= 5],
+    ["🐟", "SNACK CHAMP", (me?.game || 0) >= 30],
+    ["🌙", "30 DAY LEGEND", bs >= 30],
+  ];
+  return list.map(([e, n, on]) => `<div class="badge ${on ? "" : "locked"}"><span class="e">${e}</span><span class="n">${n}</span></div>`).join("");
+}
+
+function renderToday() {
+  const el = $("#tab-today");
+  if (el.contains(document.activeElement) && document.activeElement.tagName === "INPUT") { S.todayDirty = true; return; }
+  S.todayDirty = false;
+  const me = getMe();
+  const g = summary();
+  const today = TODAY();
+  const started = today >= CONFIG.startDate;
+  const minDate = started ? CONFIG.startDate : R.addDays(today, -6);
+  if (S.viewDate > today) S.viewDate = today;
+  if (S.viewDate < minDate) S.viewDate = minDate;
+  const k = S.viewDate;
+  const n = stepsOf(me, k);
+  const pct = Math.min(1, n / GOAL);
+  const open = R.isOpen(CONFIG, k, NOW());
+  const dayN = R.dayNumber(CONFIG, k);
+  const segs = Array.from({ length: 10 }, (_, i) => {
+    const f = pct * 10 - i;
+    return f >= 1 ? '<i class="on"></i>' : f > 0 ? `<i class="part" style="--p:${Math.round(f * 100)}%"></i>` : "<i></i>";
+  }).join("");
+
+  let controls = "";
+  if (!me) {
+    controls = R.registrationOpen(CONFIG, NOW()) || S.store.mode === "demo"
+      ? `<button class="btn btn-pink btn-block btn-big" data-act="join" style="margin-top:16px">JOIN THE CHALLENGE ▶</button>`
+      : `<div class="locked">Sign-ups closed on day 1. You're spectating 👀</div>`;
+  } else if (open) {
+    controls = `
+      <div class="log-row">
+        <input id="stepInput" type="number" inputmode="numeric" min="0" max="150000" placeholder="${n ? fmt(n) : "steps"}" aria-label="Steps for ${esc(dayLabel(k))}" />
+        <button class="btn btn-pink" data-act="set">SET</button>
+      </div>
+      <div class="quick">
+        <button class="btn" data-add="1000">+1,000</button>
+        <button class="btn" data-add="2500">+2,500</button>
+        <button class="btn" data-add="5000">+5,000</button>
+      </div>
+      <button class="btn btn-sky btn-block" data-act="shot" style="margin-top:8px">📸 READ FROM SCREENSHOT</button>
+      <div class="center muted small" style="margin-top:8px">${n ? (me.proof?.[k] ? "📸 Screenshot proof saved" : "✍️ Typed in — a screenshot adds proof") : `Due by ${R.closeTime(k, CONFIG.graceHour).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}`}</div>`;
+  } else {
+    controls = `<div class="locked">🔒 This day is closed. Final count: <b>${fmt(n)}</b>${me.proof?.[k] ? " 📸" : ""}</div>`;
+  }
+
+  // 7-day chart
+  const days = Array.from({ length: 7 }, (_, i) => R.addDays(today, i - 6));
+  const maxV = Math.max(GOAL * 1.4, ...days.map((d) => stepsOf(me, d)));
+  const bars = days.map((d) => {
+    const v = stepsOf(me, d);
+    return `<button class="bar ${v >= GOAL ? "hit" : ""} ${d === k ? "sel" : ""}" data-day="${d}" ${d < minDate ? "disabled" : ""} title="${fmt(v)} steps">
+      <b style="height:${(v / maxV) * 100}%"></b><small>${R.parseKey(d).toLocaleDateString(undefined, { weekday: "narrow" })}</small></button>`;
+  }).join("");
+
+  el.innerHTML = `
+    ${statusBanner(me, g)}
+    ${S.store.mode === "demo" ? `<div class="notice px"><b>DEMO MODE</b>Only this device can see this data${S.demoFriends ? " (Mochi, Bean &amp; Pickle are pretend friends)" : ""}. Add Firebase in <code>js/config.js</code> to play with real friends — see README.</div>` : ""}
+    <div class="card px">
+      <div class="datenav">
+        <button data-nav="-1" ${k <= minDate ? "disabled" : ""} aria-label="Previous day">◀</button>
+        <div class="d">${esc(dayLabel(k))}${dayN >= 1 ? `<br><span class="muted">DAY ${dayN}</span>` : !started ? '<br><span class="muted">PRACTICE</span>' : ""}</div>
+        <button data-nav="1" ${k >= today ? "disabled" : ""} aria-label="Next day">▶</button>
+      </div>
+      <div class="steps-big ${n >= GOAL ? "done" : ""}">${fmt(n)}</div>
+      <div class="steps-of">${n >= GOAL ? "✨ SAFE! Sadie approves ✨" : `of ${fmt(GOAL)} · <b>${fmt(GOAL - n)}</b> to go`}</div>
+      <div class="pbar">${segs}<span class="paw" style="left:${Math.max(4, Math.min(96, pct * 100))}%">🐾</span></div>
+      ${controls}
+    </div>
+    <div class="card px">
+      <h2>📈 LAST 7 DAYS</h2>
+      <div class="chart"><div class="goal-line" style="bottom:${(GOAL / maxV) * 100 * 0.82 + 18}%"><span>10K</span></div>${bars}</div>
+    </div>
+    <div class="card px">
+      <h2>🎀 BADGES</h2>
+      <div class="badges">${badgesFor(me)}</div>
+    </div>`;
+
+  // goal line: align with bar area (bars are 100% of chart minus label height ~18px)
+  const chart = $(".chart", el), line = $(".goal-line", el);
+  if (chart && line) {
+    const barArea = chart.clientHeight - 10 - 18;
+    line.style.bottom = `${18 + barArea * (GOAL / maxV)}px`;
+  }
+
+  $$("[data-nav]", el).forEach((b) => (b.onclick = () => { S.viewDate = R.addDays(S.viewDate, +b.dataset.nav); renderToday(); }));
+  $$("[data-day]", el).forEach((b) => (b.onclick = () => { S.viewDate = b.dataset.day; renderToday(); }));
+  $$("[data-add]", el).forEach((b) => (b.onclick = () => logSteps(k, stepsOf(getMe(), k) + +b.dataset.add)));
+  const input = $("#stepInput", el);
+  const set = () => { const v = parseInt(input.value.replace(/\D/g, ""), 10); if (!isNaN(v)) { input.blur(); logSteps(k, v); } };
+  $('[data-act="set"]', el)?.addEventListener("click", set);
+  input?.addEventListener("keydown", (e) => { if (e.key === "Enter") set(); });
+  input?.addEventListener("blur", () => setTimeout(() => S.todayDirty && renderToday(), 200));
+  $('[data-act="shot"]', el)?.addEventListener("click", () => $("#shotInput").click());
+  $('[data-act="join"]', el)?.addEventListener("click", () => onboarding());
+}
+
+async function logSteps(date, n, proofImg = null) {
+  const me = getMe();
+  if (!me) return onboarding();
+  n = Math.max(0, Math.min(150000, Math.round(n)));
+  if (!R.isOpen(CONFIG, date, NOW())) return toast("That day is closed 🔒");
+  const before = stepsOf(me, date);
+  me.days = { ...(me.days || {}), [date]: n };
+  me.proof = { ...(me.proof || {}), [date]: !!proofImg };
+  renderAll();
+  try {
+    if (proofImg) await S.store.saveProof(date, n, proofImg);
+    await S.store.setSteps(date, n, !!proofImg);
+  } catch (err) {
+    console.error(err);
+    toast("Couldn't save 😿 Check your connection");
+    return;
+  }
+  if (before < GOAL && n >= GOAL) {
+    S.sadie?.celebrate();
+    confetti();
+    toast(`${dayLabel(date)} is SAFE! 🎉<br>Sadie is so proud`);
+    say("10K!!! You survive another day 💖");
+  } else {
+    S.sadie?.walkFor(2);
+    toast(`Saved ${fmt(n)} steps 🐾`, 1600);
+  }
+}
+
+// ───────────────────────── screenshot → steps ─────────────────────────
+async function thumbnail(file, max = 560) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const s = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.62);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function handleShot(file) {
+  const me = getMe();
+  if (!me) return onboarding();
+  let date = R.isOpen(CONFIG, S.viewDate, NOW()) ? S.viewDate : TODAY();
+  const m = modal(`<h2 class="h2">📸 READING SCREENSHOT</h2>
+    <div class="loader"><canvas></canvas><div class="small muted" style="margin-top:8px">Sadie is squinting at the numbers…</div><div class="bar2"><b></b></div></div>`);
+  drawSprite($(".loader canvas", m.el));
+  let candidates = [];
+  try {
+    const { readSteps } = await import("./ocr.js");
+    ({ candidates } = await readSteps(file, (p) => { const b = $(".bar2 b", m.el); if (b) b.style.width = `${Math.round(p * 100)}%`; }));
+  } catch (err) {
+    console.warn(err);
+  }
+  const previewUrl = URL.createObjectURL(file);
+  const y = R.addDays(TODAY(), -1);
+  const dateOpts = [TODAY(), y].filter((d) => R.isOpen(CONFIG, d, NOW()));
+  if (!dateOpts.includes(date)) date = dateOpts[0];
+  m.el.innerHTML = `<button class="x" aria-label="Close">✕</button>
+    <h2 class="h2">📸 HOW MANY STEPS?</h2>
+    <img class="shot-preview" src="${previewUrl}" alt="Your screenshot" />
+    ${candidates.length ? `<div class="small">Tap your step count:</div><div class="chips">${candidates.map((c, i) => `<button class="btn ${i === 0 ? "sel" : ""}" data-c="${c}">${fmt(c)}</button>`).join("")}</div>`
+      : `<div class="small">Couldn't read it automatically — type it in. The screenshot is still saved as proof.</div>`}
+    <label class="lbl" for="ocrVal">STEPS</label>
+    <input id="ocrVal" type="number" inputmode="numeric" value="${candidates[0] || ""}" />
+    ${dateOpts.length > 1 ? `<label class="lbl">FOR WHICH DAY?</label><div class="chips">${dateOpts.map((d) => `<button class="btn ${d === date ? "sel" : ""}" data-d="${d}">${dayLabel(d)}</button>`).join("")}</div>` : ""}
+    <button class="btn btn-pink btn-block btn-big" data-act="save" style="margin-top:12px">SAVE WITH PROOF ✓</button>`;
+  const close = () => { URL.revokeObjectURL(previewUrl); m.close(); };
+  $(".x", m.el).onclick = close;
+  $$("[data-c]", m.el).forEach((b) => (b.onclick = () => { $$("[data-c]", m.el).forEach((x) => x.classList.remove("sel")); b.classList.add("sel"); $("#ocrVal").value = b.dataset.c; }));
+  $$("[data-d]", m.el).forEach((b) => (b.onclick = () => { $$("[data-d]", m.el).forEach((x) => x.classList.remove("sel")); b.classList.add("sel"); date = b.dataset.d; }));
+  $('[data-act="save"]', m.el).onclick = async () => {
+    const v = parseInt($("#ocrVal").value, 10);
+    if (isNaN(v)) return toast("Enter your steps first 🐾");
+    const img = await thumbnail(file).catch(() => null);
+    close();
+    S.viewDate = date;
+    logSteps(date, v, img || null);
+  };
+}
+
+$("#shotInput").addEventListener("change", (e) => {
+  const f = e.target.files?.[0];
+  e.target.value = "";
+  if (f) handleShot(f);
+});
+
+// ───────────────────────── SQUAD ─────────────────────────
+function renderSquad() {
+  const el = $("#tab-squad");
+  const g = summary();
+  const today = TODAY();
+  const players = g.entrants.map((p) => {
+    const st = g.statuses.get(p.id);
+    return { ...p, _st: st, _out: g.started && st.out, _champ: g.champions.includes(p) };
+  });
+  const totalFrom = g.started ? CONFIG.startDate : null;
+  const val = {
+    survival: (p) => stepsOf(p, today),
+    today: (p) => stepsOf(p, today),
+    total: (p) => R.totalSteps(p, totalFrom),
+    arcade: (p) => p.game || 0,
+  }[S.board];
+  players.sort((a, b) => {
+    if (S.board === "survival") {
+      if (a._champ !== b._champ) return a._champ ? -1 : 1;
+      if (a._out !== b._out) return a._out ? 1 : -1;
+      if (a._out && b._out && a._st.day !== b._st.day) return a._st.day < b._st.day ? 1 : -1;
+    }
+    return val(b) - val(a);
+  });
+  const rows = players.map((p, i) => {
+    const v = val(p);
+    const medal = ["🥇", "🥈", "🥉"][i] || i + 1;
+    const tag = !g.started ? "" : p._champ ? '<span class="tag champ">WINNER</span>' : p._out ? `<span class="tag out">OUT D${p._st.dayNum}</span>` : '<span class="tag alive">ALIVE</span>';
+    const meta = S.board === "arcade" ? "🐟 best snack score" :
+      S.board === "total" ? `🔥 ${R.currentStreak(p, GOAL, today)} day streak` :
+      `${p.proof?.[today] ? "📸 " : ""}${stepsOf(p, today) >= GOAL ? "safe today ✓" : `${fmt(GOAL - stepsOf(p, today))} to go`}`;
+    return `<li class="${p.id === S.uid ? "me" : ""} ${p._out ? "out" : ""}" data-pid="${esc(p.id)}">
+      <span class="rank">${medal}</span>${avatar(p)}
+      <div style="min-width:0"><div class="nm">${esc(p.name)}</div><div class="meta">${tag} ${meta}</div>
+        ${S.board !== "arcade" ? `<div class="mini"><b style="width:${Math.min(100, (stepsOf(p, today) / GOAL) * 100)}%"></b></div>` : ""}</div>
+      <span class="val">${S.board === "arcade" ? v : fmt(v)}</span></li>`;
+  }).join("");
+
+  const champ = g.over ? `<div class="champ-banner px"><span class="crown">👑</span>
+    <div class="pixel">${g.champions.map((p) => esc(p.name)).join(" &amp; ")}<br>${g.champions.length > 1 ? "SPLIT" : "WINS"} ${money(g.pot)}!</div></div>` : "";
+
+  el.innerHTML = `
+    ${champ}
+    <div class="card px center">
+      <h2 style="justify-content:center">💰 THE POT</h2>
+      <div class="pot"><span class="coin">🪙</span> ${money(g.pot)}</div>
+      <div class="small" style="margin-top:8px">${g.entrants.length} players × ${money(CONFIG.buyIn)} ·
+        ${g.started ? `<b>${g.alive.length}</b> still standing` : `starts ${esc(prettyDate(CONFIG.startDate))}`}</div>
+      <div class="row" style="justify-content:center;margin-top:10px">
+        <button class="btn btn-butter" data-act="invite">💌 INVITE</button>
+        <button class="btn" data-act="rules">📜 RULES</button>
+      </div>
+    </div>
+    <div class="seg" role="tablist">
+      ${[["survival", "SURVIVAL"], ["today", "TODAY"], ["total", "TOTAL"], ["arcade", "ARCADE"]].map(([k, l]) => `<button class="${S.board === k ? "active" : ""}" data-board="${k}">${l}</button>`).join("")}
+    </div>
+    <div class="card px" style="padding:6px 10px">
+      ${rows ? `<ul class="board">${rows}</ul>` : `<p class="center muted">No one here yet. Invite your friends! 💌</p>`}
+    </div>`;
+  $$("[data-board]", el).forEach((b) => (b.onclick = () => { S.board = b.dataset.board; renderSquad(); }));
+  $$("[data-pid]", el).forEach((li) => (li.onclick = () => playerModal(players.find((p) => p.id === li.dataset.pid))));
+  $('[data-act="invite"]', el).onclick = invite;
+  $('[data-act="rules"]', el).onclick = rulesModal;
+}
+
+function playerModal(p) {
+  if (!p) return;
+  const today = TODAY();
+  const from = today < CONFIG.startDate ? R.addDays(today, -6) : CONFIG.startDate;
+  const cells = [];
+  for (let k = from; k <= today; k = R.addDays(k, 1)) {
+    const v = stepsOf(p, k);
+    const closed = !R.isOpen(CONFIG, k, NOW());
+    const cls = v >= GOAL ? "hit" : closed && k >= CONFIG.startDate ? "miss" : "";
+    const dn = R.dayNumber(CONFIG, k);
+    cells.push(`<div class="daycell ${cls}"><b>${dn >= 1 ? "D" + dn : R.parseKey(k).getDate()}</b>${v ? (v / 1000).toFixed(1) + "k" : "–"}
+      ${p.proof?.[k] ? `<br><button data-proof="${k}" aria-label="See proof">📸</button>` : ""}</div>`);
+  }
+  const st = p._st || R.playerStatus(CONFIG, p, NOW());
+  const m = modal(`<div class="row">${avatar(p, 56)}<div><div class="pixel" style="font-size:12px">${esc(p.name)}</div>
+      <div class="small muted">${today < CONFIG.startDate ? "Ready to walk" : st.out ? `Knocked out day ${st.dayNum} (${fmt(st.steps)} steps)` : "Still standing 💖"}</div></div></div>
+    <div class="row wrap small" style="margin:12px 0">
+      <span>🔥 streak <b>${R.currentStreak(p, GOAL, today)}</b></span>
+      <span>🏅 best <b>${R.bestStreak(p, GOAL)}</b></span>
+      <span>👣 total <b>${fmt(R.totalSteps(p, today < CONFIG.startDate ? null : CONFIG.startDate))}</b></span>
+      <span>🐟 <b>${p.game || 0}</b></span>
+    </div>
+    <div class="daygrid">${cells.join("")}</div>
+    <p class="small muted">📸 = screenshot proof. Tap it to check their receipts.</p>`);
+  $$("[data-proof]", m.el).forEach((b) => (b.onclick = () => showProof(p, b.dataset.proof)));
+}
+
+async function showProof(p, date) {
+  const m = modal(`<h2 class="h2">📸 ${esc(p.name)} · ${esc(dayLabel(date))}</h2><div class="loader small">Loading…</div>`);
+  if (p.demo) { m.el.querySelector(".loader").textContent = "Demo friends don't have real screenshots 😸"; return; }
+  try {
+    const proof = await S.store.getProof(p.id, date);
+    m.el.querySelector(".loader").outerHTML = proof?.img
+      ? `<img class="proof-img" src="${esc(proof.img)}" alt="Step screenshot" /><p class="small center">Logged: <b>${fmt(proof.steps)}</b> steps</p>`
+      : `<p class="center muted">No screenshot found.</p>`;
+  } catch {
+    m.el.querySelector(".loader").textContent = "Couldn't load proof 😿";
+  }
+}
+
+function rulesModal() {
+  const graceTxt = new Date(2000, 0, 1, CONFIG.graceHour).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  modal(`<h2 class="h2">📜 THE RULES</h2>
+    <ol class="steps-list">
+      <li>Everyone puts in <b>${money(CONFIG.buyIn)}</b>. Pot = ${money(CONFIG.buyIn)} × players.</li>
+      <li>Starting <b>${esc(prettyDate(CONFIG.startDate))}</b>, walk <b>${fmt(GOAL)} steps every single day</b>.</li>
+      <li>Log each day's steps by <b>${graceTxt} the next day</b>. After that the day locks.</li>
+      <li>Miss ${fmt(GOAL)} on any day (or forget to log) and you're <b>OUT</b> 💤</li>
+      <li><b>Last one standing wins the whole pot.</b></li>
+      <li>If everyone left gets knocked out on the same day, whoever walked the most that day wins. Exact tie = split.</li>
+      <li>Sign-ups close once day 1 is locked.</li>
+      <li>Screenshot proof (📸) is strongly encouraged — anyone can tap it to check.</li>
+    </ol>
+    <p class="small muted">The app tracks the pot but doesn't hold any money — collect &amp; pay out between yourselves. Sadie's rulings are final. 🐾</p>`);
+}
+
+async function invite() {
+  const url = new URL(location.href.split("?")[0]);
+  if (challengeId !== CONFIG.challengeId) url.searchParams.set("c", challengeId);
+  const text = `Join Sadie's Big 10K Step Challenge 🐾 ${money(CONFIG.buyIn)} buy-in, 10k steps a day, last one standing wins the pot!`;
+  try {
+    if (navigator.share) return await navigator.share({ title: CONFIG.appName, text, url: url.href });
+  } catch { return; }
+  try { await navigator.clipboard.writeText(`${text} ${url.href}`); toast("Invite link copied! 💌"); }
+  catch { prompt("Copy this link:", url.href); }
+}
+
+// ───────────────────────── PLAY ─────────────────────────
+async function renderPlay() {
+  const el = $("#tab-play");
+  const me = getMe();
+  const localBest = +localStorage.getItem("sadie.gameBest") || 0;
+  const best = Math.max(localBest, me?.game || 0);
+  const top = allPlayers().filter((p) => p.game).sort((a, b) => b.game - a.game).slice(0, 3);
+  el.innerHTML = `
+    <div class="card px game-wrap"><canvas id="gameCanvas" aria-label="Sadie's Snack Attack game"></canvas></div>
+    <div class="card px">
+      <h2>🐟 SADIE'S SNACK ATTACK</h2>
+      <p class="small" style="margin-top:0">Drag (or use ← →) to move Sadie. Catch fish, grab golden fish for +5, and dodge the cucumbers — 3 scares and she's done.</p>
+      <div class="row spread"><span class="pixel" style="font-size:10px">YOUR BEST</span><span class="pixel" id="myBest">${best}</span></div>
+      <button class="btn btn-block" id="soundBtn" style="margin-top:12px">${isMuted() ? "🔇 SOUND: OFF" : "🔊 SOUND: ON"}</button>
+      ${top.length ? `<h2 style="margin-top:16px">🏆 TOP CATS</h2>${top.map((p, i) => `<div class="row spread small"><span>${["🥇", "🥈", "🥉"][i]} ${esc(p.name)}</span><b>${p.game}</b></div>`).join("")}` : ""}
+    </div>`;
+  $("#soundBtn").onclick = (e) => { setMuted(!isMuted()); e.target.textContent = isMuted() ? "🔇 SOUND: OFF" : "🔊 SOUND: ON"; };
+  S.game?.stop();
+  S.game = createGame($("#gameCanvas"), {
+    best,
+    onOver: (score) => {
+      const prev = Math.max(+localStorage.getItem("sadie.gameBest") || 0, getMe()?.game || 0);
+      if (score > prev) {
+        localStorage.setItem("sadie.gameBest", score);
+        $("#myBest") && ($("#myBest").textContent = score);
+        if (getMe()) S.store.setGameBest(score).catch(console.error);
+        toast(`New best: ${score} 🐟`);
+      }
+    },
+  });
+}
+
+// ───────────────────────── SADIE ─────────────────────────
+function pixelate(canvas, img, size) {
+  // crop to 3:4 portrait from the centre
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const cw = Math.min(iw, ih * 0.75), chh = cw / 0.75;
+  const sx = (iw - cw) / 2, sy = (ih - chh) / 2;
+  const n = Math.max(6, Math.round(300 / size));
+  const m = Math.round(n / 0.75);
+  canvas.width = n; canvas.height = m;
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(img, sx, sy, cw, chh, 0, 0, n, m);
+  if (size >= 4) { // posterize a little for a more "pixel art" palette
+    const d = ctx.getImageData(0, 0, n, n);
+    const q = 24;
+    for (let i = 0; i < d.data.length; i += 4) for (let c = 0; c < 3; c++) d.data[i + c] = Math.round(d.data[i + c] / q) * q;
+    ctx.putImageData(d, 0, 0);
+  }
+  if (size === 1) { // "un-pixelated": draw at full detail instead
+    canvas.width = 600; canvas.height = 800;
+    canvas.getContext("2d").drawImage(img, sx, sy, cw, chh, 0, 0, 600, 800);
+  }
+}
+
+function renderSadie() {
+  const el = $("#tab-sadie");
+  const px = +localStorage.getItem("sadie.px") || 8;
+  el.innerHTML = `
+    <div class="card px stage"><canvas id="stageCanvas" aria-label="3D pixel Sadie"></canvas></div>
+    <div class="row wrap" style="justify-content:center">
+      <button class="btn btn-pink" data-s="pet">💕 PET</button>
+      <button class="btn btn-butter" data-s="party">🎉 PARTY</button>
+      <button class="btn btn-lilac" data-s="nap">💤 NAP</button>
+      <button class="btn btn-mint" data-s="walk">🐾 WALK</button>
+    </div>
+    <button class="btn btn-block" data-s="intro">▶ REPLAY THE INTRO MOVIE</button>
+    <div class="card px">
+      <h2>📷 SADIE GALLERY</h2>
+      <label class="lbl" for="pxRange">PIXEL SIZE: <span id="pxVal">${px}</span></label>
+      <input id="pxRange" type="range" min="1" max="24" value="${px}" />
+      <div class="gallery" style="margin-top:14px">
+        ${CONFIG.sadiePhotos.map((p, i) => `<figure class="photo" data-i="${i}"><canvas></canvas><figcaption>${esc(p.caption || "")}</figcaption></figure>`).join("")}
+      </div>
+      <p class="small muted center">Tap a photo to un-pixel it.</p>
+    </div>
+    <div class="card px">
+      <h2>🐱 MEET THE REFEREE</h2>
+      <ul class="facts">${CONFIG.sadieFacts.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+    </div>`;
+
+  const imgs = CONFIG.sadiePhotos.map((p) => { const i = new Image(); i.src = p.src; return i; });
+  const draw = () => {
+    const size = +$("#pxRange").value;
+    $("#pxVal").textContent = size;
+    $$(".photo", el).forEach((f, i) => {
+      const img = imgs[i];
+      const go = () => pixelate($("canvas", f), img, f.dataset.clear ? 1 : size);
+      if (img.complete && img.naturalWidth) go(); else { img.onload = go; img.onerror = () => f.remove(); }
+    });
+  };
+  $("#pxRange").oninput = () => { localStorage.setItem("sadie.px", $("#pxRange").value); draw(); };
+  $$(".photo", el).forEach((f) => (f.onclick = () => { f.dataset.clear = f.dataset.clear ? "" : "1"; draw(); }));
+  draw();
+
+  $$("[data-s]", el).forEach((b) => (b.onclick = () => {
+    const s = S.stage;
+    switch (b.dataset.s) {
+      case "pet": s?.pet(); break;
+      case "party": s?.setState("idle"); s?.celebrate(); confetti(40); break;
+      case "nap": s?.setState(s.state === "sleep" ? "idle" : "sleep"); break;
+      case "walk": s?.setState(s.state === "walk" ? "idle" : "walk"); break;
+      case "intro": playIntro(); break;
+    }
+  }));
+  startStage();
+}
+
+async function startStage() {
+  S.stage?.dispose(); S.stage = null;
+  const c = $("#stageCanvas");
+  if (!c) return;
+  try {
+    const { createSadie } = await import("./sadie3d.js");
+    if (S.tab !== "sadie" || !document.contains(c)) return;
+    S.stage = createSadie(c, { mode: "companion", pixelSize: 4 });
+    c.onclick = () => S.stage?.pet();
+  } catch (err) { console.warn("3D unavailable", err); c.replaceWith(Object.assign(document.createElement("p"), { className: "center", textContent: "🐱 (3D Sadie needs WebGL)" })); }
+}
+
+// ───────────────────────── ME ─────────────────────────
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; if (S.tab === "me") renderMe(); });
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+function renderMe() {
+  const el = $("#tab-me");
+  const me = getMe();
+  const install = isStandalone()
+    ? `<p class="small">✅ Installed! You're using the app.</p>`
+    : installEvt
+      ? `<button class="btn btn-pink btn-block" data-act="install">⬇ INSTALL THE APP</button>`
+      : isIOS
+        ? `<ol class="steps-list small"><li>Open this page in <b>Safari</b></li><li>Tap the <b>Share</b> button (□↑)</li><li>Choose <b>Add to Home Screen</b></li></ol>`
+        : `<ol class="steps-list small"><li>Open this page in <b>Chrome</b></li><li>Tap the <b>⋮</b> menu</li><li>Choose <b>Install app</b> / <b>Add to Home screen</b></li></ol>`;
+  el.innerHTML = `
+    <div class="card px">
+      <h2>🙋 ME</h2>
+      ${me ? `<div class="row">${avatar(me, 56)}<div class="grow"><div class="pixel" style="font-size:12px">${esc(me.name)}</div>
+        <div class="small muted">${S.store.mode === "online" ? "Synced with your squad ✓" : "Demo mode (this device only)"}</div></div>
+        <button class="btn" data-act="edit">EDIT</button></div>`
+        : `<button class="btn btn-pink btn-block" data-act="join">JOIN THE CHALLENGE ▶</button>`}
+    </div>
+    <div class="card px"><h2>📱 GET THE APP</h2>${install}
+      <p class="small muted">It's free — no app store. It installs straight from this website and gets an icon on your home screen.</p></div>
+    <div class="card px">
+      <h2>👣 GETTING YOUR STEPS</h2>
+      <p class="small" style="margin-top:0">Phones don't let websites read health data, so here's the quickest way:</p>
+      <details open><summary>🟦 SAMSUNG HEALTH</summary><ol class="steps-list small">
+        <li>Open Samsung Health and take a screenshot of your steps</li>
+        <li>Tap <b>Share</b> on the screenshot → choose <b>Sadie's Big 10K</b> (needs the app installed)</li>
+        <li>Sadie reads the number → tap <b>Save</b>. Done, with proof!</li></ol></details>
+      <details><summary>🍎 IPHONE (APPLE HEALTH)</summary><ol class="steps-list small">
+        <li>Screenshot the Health app's Steps page</li>
+        <li>In Sadie's Big 10K, tap <b>📸 READ FROM SCREENSHOT</b> and pick it</li></ol></details>
+      <details><summary>🟩 GOOGLE FIT / FITBIT / ANYTHING</summary><ol class="steps-list small">
+        <li>Screenshot it and share it to the app (Android) or use <b>📸 READ FROM SCREENSHOT</b></li>
+        <li>Or just type the number in — honour system!</li></ol></details>
+    </div>
+    <div class="card px">
+      <h2>🎮 THE GAME</h2>
+      <div class="row wrap">
+        <button class="btn" data-act="rules">📜 RULES</button>
+        <button class="btn btn-butter" data-act="invite">💌 INVITE</button>
+      </div>
+      <p class="small muted">Game code: <code>${esc(challengeId)}</code> · Pot ${money(summary().pot)}</p>
+      ${S.store.mode === "demo" ? `<label class="small row" style="margin-top:8px"><input type="checkbox" id="demoToggle" ${S.demoFriends ? "checked" : ""}/> Show pretend demo friends</label>` : ""}
+      ${S.store.error ? `<p class="small" style="color:#c0392b">Couldn't connect to Firebase: ${esc(S.store.error.message)}</p>` : ""}
+      ${me ? `<button class="btn btn-ghost" data-act="leave">Leave this challenge</button>` : ""}
+    </div>
+    <p class="center small muted">Made with 💕 for Sadie · v1</p>`;
+
+  $('[data-act="install"]', el)?.addEventListener("click", async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderMe(); });
+  $('[data-act="edit"]', el)?.addEventListener("click", () => onboarding(true));
+  $('[data-act="join"]', el)?.addEventListener("click", () => onboarding());
+  $('[data-act="rules"]', el).onclick = rulesModal;
+  $('[data-act="invite"]', el).onclick = invite;
+  $("#demoToggle")?.addEventListener("change", (e) => { S.demoFriends = e.target.checked; localStorage.setItem("sadie.demoFriends", e.target.checked ? "1" : "0"); renderAll(); });
+  $('[data-act="leave"]', el)?.addEventListener("click", () => {
+    const m = modal(`<h2 class="h2">LEAVE?</h2><p>This deletes your steps from <b>${esc(challengeId)}</b>. Sadie will be sad. 😿</p>
+      <div class="row"><button class="btn" data-no>STAY</button><button class="btn btn-pink" data-yes>LEAVE</button></div>`);
+    $("[data-no]", m.el).onclick = m.close;
+    $("[data-yes]", m.el).onclick = async () => { await S.store.leave(); m.close(); toast("You left the challenge"); renderAll(); };
+  });
+}
+
+// ───────────────────────── onboarding ─────────────────────────
+function onboarding(editing = false) {
+  const me = getMe();
+  if (!editing && !me && !R.registrationOpen(CONFIG, NOW()) && S.store.mode !== "demo") {
+    return modal(`<h2 class="h2">SIGN-UPS CLOSED</h2><p>This challenge already started, so you're spectating. Cheer everyone on! 📣</p>`);
+  }
+  let color = me?.color || COLORS[Math.floor(Math.random() * COLORS.length)];
+  const m = modal(`
+    <div class="center"><canvas class="logo-sprite" style="width:64px;height:64px"></canvas></div>
+    <h2 class="h2" style="justify-content:center">${editing ? "EDIT PROFILE" : "JOIN THE SQUAD"}</h2>
+    <label class="lbl" for="nm">YOUR NAME</label>
+    <input id="nm" type="text" maxlength="20" autocomplete="nickname" value="${esc(me?.name || localStorage.getItem("sadie.name") || "")}" placeholder="e.g. Steph" />
+    <label class="lbl">YOUR COLOUR</label>
+    <div class="swatches">${COLORS.map((c) => `<button style="background:${c}" data-col="${c}" class="${c === color ? "sel" : ""}" aria-label="Colour ${c}"></button>`).join("")}</div>
+    ${editing ? "" : `<label class="small row" style="margin-top:14px;align-items:flex-start"><input type="checkbox" id="agree" style="margin-top:4px"/> <span>I'm in for <b>${money(CONFIG.buyIn)}</b>. I'll walk ${fmt(GOAL)} steps every day from ${esc(prettyDate(CONFIG.startDate))} — miss one and I'm out.</span></label>`}
+    <button class="btn btn-pink btn-block btn-big" data-act="go" style="margin-top:14px">${editing ? "SAVE" : "I'M IN! 🐾"}</button>
+    ${editing ? "" : `<button class="btn btn-ghost btn-block" data-act="rules">read the full rules</button>`}`);
+  drawSprite($("canvas", m.el));
+  $$("[data-col]", m.el).forEach((b) => (b.onclick = () => { color = b.dataset.col; $$("[data-col]", m.el).forEach((x) => x.classList.toggle("sel", x === b)); }));
+  $('[data-act="rules"]', m.el)?.addEventListener("click", rulesModal);
+  $('[data-act="go"]', m.el).onclick = async () => {
+    const name = $("#nm", m.el).value.trim().slice(0, 20);
+    if (!name) return toast("What's your name? 🐾");
+    if (!editing && !$("#agree", m.el).checked) return toast("Tick the box to accept the rules 📜");
+    localStorage.setItem("sadie.name", name);
+    try {
+      await S.store.saveProfile({ name, color });
+    } catch (err) { console.error(err); return toast("Couldn't save 😿 Try again"); }
+    m.close();
+    if (!editing) { toast(`Welcome, ${esc(name)}! 💖`); S.sadie?.celebrate(); say(`Hi ${name}! I'm the referee 😼`); }
+    renderAll();
+  };
+  setTimeout(() => $("#nm", m.el)?.focus(), 50);
+}
+
+// ───────────────────────── intro movie ─────────────────────────
+async function playIntro() {
+  const intro = $("#intro");
+  intro.hidden = false;
+  $("#introTitle").hidden = true;
+  $("#introSteps").textContent = "0";
+  S.stage?.dispose(); S.stage = null;
+  let sad = null, tune = null, done = false;
+  const onHide = () => { if (document.hidden) { tune?.stop(0.1); tune = null; } };
+  document.addEventListener("visibilitychange", onHide);
+  const finish = () => {
+    if (done) return;
+    done = true;
+    document.removeEventListener("visibilitychange", onHide);
+    tune?.stop();
+    sad?.dispose();
+    intro.hidden = true;
+    $("#introStart").hidden = true;
+    localStorage.setItem("sadie.introSeen", "1");
+    if (S.tab === "sadie") startStage();
+    if (!getMe() && (R.registrationOpen(CONFIG, NOW()) || S.store?.mode === "demo")) onboarding();
+  };
+  $("#introGo").onclick = () => { ding(); finish(); };
+  $("#introSkip").onclick = finish;
+
+  const loading = import("./sadie3d.js"); // start downloading three.js straight away
+  // Browsers only allow sound after a tap, so first-time visitors get a PRESS START screen.
+  if (!navigator.userActivation?.isActive) {
+    const start = $("#introStart");
+    drawSprite($("canvas", start));
+    start.hidden = false;
+    await new Promise((res) => (start.onclick = res));
+    start.hidden = true;
+    if (done) return;
+  }
+  unlockAudio();
+  try {
+    const { createSadie } = await loading;
+    if (done) return;
+    const px = Math.max(3, Math.round(Math.min(innerWidth, innerHeight) / 170));
+    sad = createSadie($("#introCanvas"), {
+      mode: "intro", pixelSize: px,
+      onProgress: (p) => { $("#introSteps").textContent = fmt(p * 10000); },
+      onFinale: () => { setTimeout(() => { $("#introTitle").hidden = false; }, 700); },
+    });
+    tune = startIntroMusic();
+  } catch (err) {
+    console.warn("intro unavailable", err);
+    finish();
+  }
+}
+
+// ───────────────────────── companion ─────────────────────────
+async function startCompanion() {
+  try {
+    const { createSadie } = await import("./sadie3d.js");
+    const h = NOW().getHours();
+    S.sadie = createSadie($("#companionCanvas"), { mode: "companion", pixelSize: 3, state: h >= 23 || h < 6 ? "sleep" : "idle" });
+    $("#companion").onclick = () => {
+      if (S.sadie.state === "sleep") { S.sadie.setState("idle"); say("Mrrrp?! I was napping 😾"); return; }
+      S.sadie.pet(); say(sadieLine());
+    };
+    setTimeout(() => say(sadieLine()), 1500);
+  } catch (err) {
+    console.warn("companion unavailable", err);
+    $("#companion").hidden = true;
+  }
+}
+
+// ───────────────────────── tabs & boot ─────────────────────────
+function showTab(name) {
+  S.tab = name;
+  $$(".tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  $$(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${name}`));
+  if (name !== "play") { S.game?.stop(); S.game = null; }
+  if (name !== "sadie") { S.stage?.dispose(); S.stage = null; }
+  $("#companion").hidden = name === "play" || name === "sadie";
+  ({ today: renderToday, squad: renderSquad, play: renderPlay, sadie: renderSadie, me: renderMe })[name]();
+  scrollTo({ top: 0 });
+}
+$$(".tabbar button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
+
+function renderAll() {
+  $("#modeBadge").textContent = S.store?.mode === "online" ? "● ONLINE" : "DEMO";
+  $("#modeBadge").classList.toggle("online", S.store?.mode === "online");
+  if (S.tab === "today") renderToday();
+  if (S.tab === "squad") renderSquad();
+  if (S.tab === "me") renderMe();
+}
+
+async function checkSharedScreenshot() {
+  if (!params.has("shared") || !("caches" in window)) return;
+  history.replaceState(null, "", location.pathname + (params.get("c") ? `?c=${params.get("c")}` : ""));
+  try {
+    const cache = await caches.open("sadie-share");
+    const res = await cache.match("shared-image");
+    if (!res) return;
+    const blob = await res.blob();
+    await cache.delete("shared-image");
+    handleShot(new File([blob], "shared.png", { type: blob.type || "image/png" }));
+  } catch (err) { console.warn(err); }
+}
+
+async function boot() {
+  drawSprite($(".logo-sprite"));
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("SW", e));
+  }
+  const firstVisit = !localStorage.getItem("sadie.introSeen");
+  if (firstVisit) playIntro();
+
+  S.store = await createStore(CONFIG, challengeId);
+  S.uid = S.store.uid;
+  let first = true;
+  S.store.watchPlayers((list) => {
+    S.players = list;
+    renderAll();
+    if (first) {
+      first = false;
+      if (!firstVisit && !getMe() && (R.registrationOpen(CONFIG, NOW()) || S.store.mode === "demo")) onboarding();
+      checkSharedScreenshot();
+    }
+  });
+  renderAll();
+  startCompanion();
+  // keep countdowns & day rollover fresh
+  setInterval(() => { if (S.tab === "today" && !$("#modalRoot").children.length) renderToday(); }, 60000);
+}
+boot();

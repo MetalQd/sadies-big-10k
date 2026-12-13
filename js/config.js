@@ -1,0 +1,50 @@
+// ✿ Edit this file to set up your challenge ✿
+export const CONFIG = {
+  appName: "Sadie's Big 10K Step Challenge",
+  shortName: "Sadie's Big 10K",
+
+  // ── Survival rules ──────────────────────────────────────────────
+  // Walk `goal` steps EVERY day from startDate. Miss one day and you're out.
+  // Last one standing wins the pot (buyIn × number of players).
+  goal: 10000,
+  buyIn: 25,
+  currency: "$",
+  startDate: "2027-01-01", // YYYY-MM-DD — day 1 of the challenge. Joining closes once day 1 is over.
+
+  // You have until this hour (24h clock) the NEXT day to log a day's steps.
+  // e.g. 12 → Monday's steps must be in by Tuesday 12:00 noon.
+  graceHour: 12,
+
+  // Everyone who opens the same link shares one game.
+  // A link with ?c=another-name starts a separate game.
+  challengeId: "sadie-squad",
+
+  // ── Sadie stuff ────────────────────────────────────────────────
+  sadiePhotos: [
+    { src: "images/sadie-01.jpg", caption: "Bandana day on the big yellow bed" },
+    { src: "images/sadie-02.jpg", caption: "Berry serious business" },
+    { src: "images/sadie-03.jpg", caption: "Loudly announcing something important" },
+    { src: "images/sadie-04.jpg", caption: "Tiny hat. Big attitude." },
+    { src: "images/sadie-05.jpg", caption: "Guarding the raspberry stash" },
+    { src: "images/sadie-06.jpg", caption: "Bestie selfie (she did not consent)" },
+    { src: "images/sadie-07.jpg", caption: "Professional nap supervisor" },
+  ],
+  sadieFacts: [
+    "Sadie is a chocolate brown Burmese 🍫",
+    "Her eyes are a spooky yellow-green 👀",
+    "She wears a pink bell so you hear her coming 🔔",
+    "Burmese cats are nicknamed 'bricks wrapped in silk' — she is very chonk 🧱",
+    "She is the official referee. Her rulings are final. 🐾",
+  ],
+
+  // ── Shared online leaderboard ──────────────────────────────────
+  // Paste your Firebase web config here (see README.md). Leave null for demo mode,
+  // where data only lives on this one device.
+  firebase: null,
+  /* firebase: {
+    apiKey: "...",
+    authDomain: "your-project.firebaseapp.com",
+    projectId: "your-project",
+    appId: "...",
+  }, */
+};
