@@ -40,11 +40,12 @@ export const CONFIG = {
   // ── Shared online leaderboard ──────────────────────────────────
   // Paste your Firebase web config here (see README.md). Leave null for demo mode,
   // where data only lives on this one device.
-  firebase: null,
-  /* firebase: {
-    apiKey: "...",
-    authDomain: "your-project.firebaseapp.com",
-    projectId: "your-project",
-    appId: "...",
-  }, */
+  firebase: {
+    apiKey: "AIzaSyCG72yN-pYYTPTmPbh-wMdwCO6WsDkcglQ",
+    authDomain: "sadies-big-10k.firebaseapp.com",
+    projectId: "sadies-big-10k",
+    storageBucket: "sadies-big-10k.firebasestorage.app",
+    messagingSenderId: "326048875256",
+    appId: "1:326048875256:web:c4664cd8cc6c347270710d",
+  },
 };
