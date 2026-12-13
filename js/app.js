@@ -1,6 +1,7 @@
 import { CONFIG } from "./config.js";
 import { createStore } from "./store.js";
 import { drawSprite } from "./sprite.js";
+import { drawIcon } from "./icons.js";
 import * as R from "./rules.js";
 import { createGame } from "./game.js";
 import { ding, isMuted, setMuted, unlockAudio, startIntroMusic } from "./sound.js";
@@ -828,6 +829,7 @@ async function checkSharedScreenshot() {
 
 async function boot() {
   drawSprite($(".logo-sprite"));
+  $$("canvas[data-icon]").forEach((c) => drawIcon(c, c.dataset.icon));
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("SW", e));
   }
