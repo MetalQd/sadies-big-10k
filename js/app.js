@@ -534,33 +534,13 @@ async function renderPlay() {
 }
 
 // ───────────────────────── SADIE ─────────────────────────
-function pixelate(canvas, img, size) {
-  // crop to 3:4 portrait from the centre
-  const iw = img.naturalWidth, ih = img.naturalHeight;
-  const cw = Math.min(iw, ih * 0.75), chh = cw / 0.75;
-  const sx = (iw - cw) / 2, sy = (ih - chh) / 2;
-  const n = Math.max(6, Math.round(300 / size));
-  const m = Math.round(n / 0.75);
-  canvas.width = n; canvas.height = m;
-  const ctx = canvas.getContext("2d");
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(img, sx, sy, cw, chh, 0, 0, n, m);
-  if (size >= 4) { // posterize a little for a more "pixel art" palette
-    const d = ctx.getImageData(0, 0, n, n);
-    const q = 24;
-    for (let i = 0; i < d.data.length; i += 4) for (let c = 0; c < 3; c++) d.data[i + c] = Math.round(d.data[i + c] / q) * q;
-    ctx.putImageData(d, 0, 0);
-  }
-  if (size === 1) { // "un-pixelated": draw at full detail instead
-    canvas.width = 600; canvas.height = 800;
-    canvas.getContext("2d").drawImage(img, sx, sy, cw, chh, 0, 0, 600, 800);
-  }
-}
-
 function renderSadie() {
   const el = $("#tab-sadie");
-  const px = +localStorage.getItem("sadie.px") || 8;
   el.innerHTML = `
+    <div class="card px">
+      <h2>🐱 MEET THE REFEREE</h2>
+      <ul class="facts">${CONFIG.sadieFacts.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+    </div>
     <div class="card px stage"><canvas id="stageCanvas" aria-label="3D pixel Sadie"></canvas></div>
     <div class="row wrap" style="justify-content:center">
       <button class="btn btn-pink" data-s="pet">💕 PET</button>
@@ -571,31 +551,19 @@ function renderSadie() {
     <button class="btn btn-block" data-s="intro">▶ REPLAY THE INTRO MOVIE</button>
     <div class="card px">
       <h2>📷 SADIE GALLERY</h2>
-      <label class="lbl" for="pxRange">PIXEL SIZE: <span id="pxVal">${px}</span></label>
-      <input id="pxRange" type="range" min="1" max="24" value="${px}" />
-      <div class="gallery" style="margin-top:14px">
-        ${CONFIG.sadiePhotos.map((p, i) => `<figure class="photo" data-i="${i}"><canvas></canvas><figcaption>${esc(p.caption || "")}</figcaption></figure>`).join("")}
+      <div class="gallery">
+        ${CONFIG.sadiePhotos.map((p, i) => `<figure class="photo" data-i="${i}"><img src="${esc(p.src)}" alt="${esc(p.caption || "Sadie")}" loading="lazy" /><figcaption>${esc(p.caption || "")}</figcaption></figure>`).join("")}
       </div>
-      <p class="small muted center">Tap a photo to un-pixel it.</p>
-    </div>
-    <div class="card px">
-      <h2>🐱 MEET THE REFEREE</h2>
-      <ul class="facts">${CONFIG.sadieFacts.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
     </div>`;
 
-  const imgs = CONFIG.sadiePhotos.map((p) => { const i = new Image(); i.src = p.src; return i; });
-  const draw = () => {
-    const size = +$("#pxRange").value;
-    $("#pxVal").textContent = size;
-    $$(".photo", el).forEach((f, i) => {
-      const img = imgs[i];
-      const go = () => pixelate($("canvas", f), img, f.dataset.clear ? 1 : size);
-      if (img.complete && img.naturalWidth) go(); else { img.onload = go; img.onerror = () => f.remove(); }
-    });
-  };
-  $("#pxRange").oninput = () => { localStorage.setItem("sadie.px", $("#pxRange").value); draw(); };
-  $$(".photo", el).forEach((f) => (f.onclick = () => { f.dataset.clear = f.dataset.clear ? "" : "1"; draw(); }));
-  draw();
+  // tap a photo to see it big
+  $$(".photo", el).forEach((f) => {
+    $("img", f).onerror = () => { f.hidden = true; };
+    f.onclick = () => {
+      const p = CONFIG.sadiePhotos[+f.dataset.i];
+      modal(`<img class="proof-img" src="${esc(p.src)}" alt="${esc(p.caption || "Sadie")}" /><p class="center" style="margin-bottom:0">${esc(p.caption || "")}</p>`);
+    };
+  });
 
   $$("[data-s]", el).forEach((b) => (b.onclick = () => {
     const s = S.stage;

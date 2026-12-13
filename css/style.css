@@ -220,7 +220,7 @@ label.lbl { font-family: var(--pixel-font); font-size: 9px; display: block; marg
 .photo { margin: 0; background: #fff; border: 3px solid var(--ink); padding: 6px 6px 8px; cursor: pointer; }
 .photo:nth-child(odd) { transform: rotate(-1.5deg); }
 .photo:nth-child(even) { transform: rotate(1.5deg); }
-.photo canvas { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; background: var(--pink-pale); }
+.photo img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; background: var(--pink-pale); }
 .photo figcaption { font-size: 13px; text-align: center; margin-top: 6px; }
 .facts { margin: 0; padding-left: 0; list-style: none; }
 .facts li { padding: 6px 0 6px 26px; position: relative; }
