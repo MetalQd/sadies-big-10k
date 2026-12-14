@@ -59,6 +59,20 @@ function createLocalStore(challengeId) {
   };
 }
 
+// Combine two copies of one player's spot: best steps per day, any proof, best game score.
+// The spot that already belonged to the Google account keeps its name & colour.
+export function mergeSpots(keep, add) {
+  if (!keep) return { ...add, days: { ...add.days }, proof: { ...add.proof } };
+  const days = { ...(add.days || {}) };
+  for (const [d, n] of Object.entries(keep.days || {})) days[d] = Math.max(n, days[d] || 0);
+  const proof = { ...(add.proof || {}) };
+  for (const [d, v] of Object.entries(keep.proof || {})) proof[d] = !!(v || proof[d]);
+  const out = { name: keep.name, color: keep.color, days, proof, joinedAt: Math.min(keep.joinedAt || Infinity, add.joinedAt || Infinity) };
+  if (!Number.isFinite(out.joinedAt)) delete out.joinedAt;
+  const game = Math.max(keep.game || 0, add.game || 0); if (game) out.game = game;
+  return out;
+}
+
 async function createFirebaseStore(fbConfig, challengeId) {
   const base = `https://www.gstatic.com/firebasejs/${FB_VERSION}`;
   const [{ initializeApp }, authMod, fs] = await Promise.all([
@@ -104,11 +118,23 @@ async function createFirebaseStore(fbConfig, challengeId) {
       return { result: "linked" };
     } catch (err) {
       if (err.code !== "auth/credential-already-in-use") throw err;
-      // This Google account already owns a spot from another browser → this one is a duplicate.
+      // This Google account is already used in another browser. Merge this spot into that one,
+      // so nothing is lost whichever of the two has the steps.
       const cred = authMod.GoogleAuthProvider.credentialFromError(err);
       if (!cred || !(await confirmSwitch?.())) return { result: "cancelled" };
-      await fs.deleteDoc(me);             // tidy up the duplicate before switching
-      await authMod.signInWithCredential(auth, cred);
+      const mine = (await fs.getDoc(me)).data();
+      const myProofs = (await fs.getDocs(fs.query(proofs, fs.where("uid", "==", uid)))).docs.map((d) => d.data());
+      await fs.deleteDoc(me);
+      let newUser;
+      try { newUser = (await authMod.signInWithCredential(auth, cred)).user; }
+      catch (e) { await fs.setDoc(me, mine); throw e; }   // couldn't switch: put this spot back
+      const theirRef = fs.doc(players, newUser.uid);
+      const theirs = (await fs.getDoc(theirRef)).data();
+      await fs.setDoc(theirRef, mergeSpots(theirs, mine));
+      for (const p of myProofs) {
+        const ref = fs.doc(proofs, `${newUser.uid}_${p.date}`);
+        if (!(await fs.getDoc(ref)).exists()) await fs.setDoc(ref, { ...p, uid: newUser.uid });
+      }
       return { result: "switched" };
     }
   }

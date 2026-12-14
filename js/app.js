@@ -675,8 +675,8 @@ async function googleFlow() {
   try {
     const { result } = await S.store.useGoogle({
       confirmSwitch: () => new Promise((ok) => {
-        const m = modal(`<h2 class="h2">YOU'RE ALREADY IN!</h2><p>That Google account already has a spot in the challenge from another browser. Use that one and remove the duplicate <b>${esc(getMe()?.name || "")}</b> here?</p>
-          <div class="row"><button class="btn" data-no>CANCEL</button><button class="btn btn-pink" data-yes>USE MY SPOT</button></div>`);
+        const m = modal(`<h2 class="h2">YOU'RE ALREADY IN!</h2><p>That Google account is already in use in another browser. Combine <b>${esc(getMe()?.name || "")}</b> here with that spot? You'll keep the best steps from each day — nothing is lost.</p>
+          <div class="row"><button class="btn" data-no>CANCEL</button><button class="btn btn-pink" data-yes>COMBINE</button></div>`);
         $("[data-no]", m.el).onclick = () => { m.close(); ok(false); };
         $("[data-yes]", m.el).onclick = () => { m.close(); ok(true); };
       }),
