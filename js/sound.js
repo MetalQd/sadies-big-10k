@@ -63,6 +63,32 @@ function noise(t, dur, { vol = 0.4, type = "highpass", freq = 6000, q = 0.7, des
   src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
 }
 
+/**
+ * The opening of the classic funeral march (public domain), chiptune style, for the grave scene.
+ * About 3.5 s long. Returns { stop() } which fades it out early.
+ */
+export function funeralMarch() {
+  if (!ac()) return { stop() {} };
+  const bus = ctx.createGain(); bus.connect(musicBus);
+  const t0 = ctx.currentTime + 0.05, beat = 0.5;
+  // B-flat minor: "dun, dun-da-dun, dun-da-dun-da-dun-da-dun"
+  const lead = [[70, 1], [70, 0.75], [70, 0.25], [70, 1], [73, 0.75], [72, 0.25], [72, 0.75], [70, 0.25], [70, 0.75], [69, 0.25], [70, 1.5]];
+  let t = t0;
+  lead.forEach(([m, b]) => { note(m, t, b * beat * 0.92, { duty: 0.25, vol: 0.32, dest: bus }); t += b * beat; });
+  const bass = [46, 41, 46, 41, 46, 41, 46];
+  bass.forEach((m, i) => note(m, t0 + i * beat, (i === 6 ? 1.5 : 0.8) * beat, { duty: 0.5, vol: 0.34, dest: bus }));
+  const chords = [[58, 61, 65], null, [58, 61, 65], null, [58, 61, 65], [57, 60, 65], [58, 61, 65]];
+  chords.forEach((ch, i) => ch && ch.forEach((m) => note(m, t0 + i * beat, (i === 6 ? 1.5 : 0.6) * beat, { duty: 0.125, vol: 0.07, dest: bus })));
+  return {
+    stop() {
+      const n = ctx.currentTime;
+      bus.gain.cancelScheduledValues(n); bus.gain.setValueAtTime(bus.gain.value, n);
+      bus.gain.linearRampToValueAtTime(0, n + 0.25);
+      setTimeout(() => bus.disconnect(), 400);
+    },
+  };
+}
+
 /** A soft, wobbly "psssssh" (for the grave scene). Returns nothing; silent when muted. */
 export function psss(dur = 2) {
   if (!ac()) return;

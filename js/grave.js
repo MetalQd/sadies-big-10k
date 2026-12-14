@@ -1,7 +1,7 @@
 // The graveyard: a pixel gravestone for knocked-out players, and a little scene where
 // Sadie strolls up, turns around and "waters" it. Plain 2D canvas, drawn on a 240x180
 // pixel grid and scaled up 2x so the name on the stone stays crisp.
-import { meow, psss } from "./sound.js";
+import { meow, psss, funeralMarch } from "./sound.js";
 
 const S = 2;            // canvas pixels per art pixel
 const W = 240, H = 180; // art grid
@@ -244,12 +244,12 @@ export function playGrave(canvas, { name, steps, onDone }) {
   const STOP_X = STONE.x - SW - 14;   // 2D backup: where she stands (sprite's left edge)
   const STAND_CX = STONE.x - 62;      // 3D Sadie: where her paws stop
   const T = { walkIn: 0.4, arrive: 3.0, turn: 3.5, sprayOn: 3.9, sprayOff: 6.3, mrow: 6.6, leave: 7.6, end: 10 };
-  let t0 = 0, last = 0, spawn = 0, raf = 0, drops = [], drips = [], puddle = 0, wet = 0, sounded = {}, finished = false;
+  let tune = null, t0 = 0, last = 0, spawn = 0, raf = 0, drops = [], drips = [], puddle = 0, wet = 0, sounded = {}, finished = false;
 
-  function reset() { t0 = last = performance.now(); spawn = 0; drops = []; drips = []; puddle = 0; wet = 0; sounded = {}; finished = false; }
+  function reset() { tune?.stop(); tune = funeralMarch(); t0 = last = performance.now(); spawn = 0; drops = []; drips = []; puddle = 0; wet = 0; sounded = {}; finished = false; }
 
   function frame(now) {
-    if (!canvas.isConnected) { actor?.dispose(); actor = null; return; } // modal closed
+    if (!canvas.isConnected) { tune?.stop(); actor?.dispose(); actor = null; return; } // modal closed
     const t = (now - t0) / 1000;
     const dt = Math.min(0.1, (now - last) / 1000); last = now; // real time, so slow phones get the same puddle
 
@@ -368,6 +368,6 @@ export function playGrave(canvas, { name, steps, onDone }) {
 
   return {
     replay() { reset(); if (!raf) raf = requestAnimationFrame(frame); },
-    stop() { cancelAnimationFrame(raf); raf = 0; actor?.dispose(); actor = null; },
+    stop() { cancelAnimationFrame(raf); raf = 0; tune?.stop(); actor?.dispose(); actor = null; },
   };
 }
