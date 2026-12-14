@@ -241,14 +241,15 @@ export function playGrave(canvas, { name, steps, onDone }) {
   }
 
   // ---------- timeline ----------
-  const STOP_X = STONE.x - SW - 14;   // where she stands (sprite's left edge)
+  const STOP_X = STONE.x - SW - 14;   // 2D backup: where she stands (sprite's left edge)
+  const STAND_CX = STONE.x - 62;      // 3D Sadie: where her paws stop
   const T = { walkIn: 0.4, arrive: 3.0, turn: 3.5, sprayOn: 3.9, sprayOff: 6.3, mrow: 6.6, leave: 7.6, end: 10 };
   let t0 = 0, last = 0, spawn = 0, raf = 0, drops = [], drips = [], puddle = 0, wet = 0, sounded = {}, finished = false;
 
   function reset() { t0 = last = performance.now(); spawn = 0; drops = []; drips = []; puddle = 0; wet = 0; sounded = {}; finished = false; }
 
   function frame(now) {
-    if (!canvas.isConnected) return; // modal closed
+    if (!canvas.isConnected) { actor?.dispose(); actor = null; return; } // modal closed
     const t = (now - t0) / 1000;
     const dt = Math.min(0.1, (now - last) / 1000); last = now; // real time, so slow phones get the same puddle
 
@@ -291,30 +292,46 @@ export function playGrave(canvas, { name, steps, onDone }) {
       if (pw > 6) px(STONE.x - pw + 7, GROUND + 1, 4, 1, "#fff6b0"); // shine
     }
 
-    // Sadie
-    const y = GROUND - SH + 3;
-    let x, flip = false, img = F.stand, shake = 0;
-    const walkIdx = (fps) => Math.floor(t * fps) % 4;
-    if (t < T.walkIn) { x = -SW - 2; }
-    else if (t < T.arrive) {
-      x = -SW + ((t - T.walkIn) / (T.arrive - T.walkIn)) * (STOP_X + SW);
-      img = F.walk[walkIdx(8)];
-    } else if (t < T.turn) { x = STOP_X; }
-    else if (t < T.leave) {
-      x = STOP_X; flip = true;
-      if (t < T.sprayOn) img = F.alert;
-      else if (t < T.sprayOff) { img = F.up[Math.floor(t * 12) % 2]; shake = Math.floor(t * 12) % 2; }
-      else img = F.smug;
+    // Sadie: the real 3D model if it loaded, otherwise the 2D backup sprite
+    let ox, oy, headX, headY;
+    if (actor) {
+      // cx = where her paws are, along the ground
+      let cx, face = 1, walk = false, tailUp = false, shiver = 0, eyes = 1, chinUp = false;
+      if (t < T.walkIn) cx = -40;
+      else if (t < T.arrive) { cx = -40 + ((t - T.walkIn) / (T.arrive - T.walkIn)) * (STAND_CX + 40); walk = true; }
+      else if (t < T.turn) cx = STAND_CX;
+      else if (t < T.leave) {
+        cx = STAND_CX;
+        const u = Math.min(1, (t - T.turn) / 0.35);
+        face = 1 - 2 * (u * u * (3 - 2 * u)); // turns round through facing you
+        if (t >= T.sprayOn - 0.15 && t < T.sprayOff) { tailUp = true; shiver = Math.floor(t * 12) % 2 ? 1 : -1; eyes = 0.35; }
+        else if (t >= T.sprayOff) eyes = 0.35;
+      } else { cx = STAND_CX - (t - T.leave) * 50; face = -1; walk = true; eyes = 0.35; }
+      const { foot, rear } = actor.render({ t, walk, face, tailUp, shiver, eyes, chinUp });
+      const dx = Math.round(cx - foot[0]), dy = Math.round(GROUND + 1 - foot[1]);
+      ctx.drawImage(actor.canvas, dx * S, dy * S, actor.w * S, actor.h * S);
+      ox = dx + rear[0]; oy = dy + rear[1];
+      headX = cx; headY = GROUND - 86;
     } else {
-      x = STOP_X - (t - T.leave) * 50; flip = true;
-      img = F.smugWalk[walkIdx(9)];
+      const y = GROUND - SH + 3;
+      let x, flip = false, img = F.stand, shake = 0;
+      const walkIdx = (fps) => Math.floor(t * fps) % 4;
+      if (t < T.walkIn) { x = -SW - 2; }
+      else if (t < T.arrive) { x = -SW + ((t - T.walkIn) / (T.arrive - T.walkIn)) * (STOP_X + SW); img = F.walk[walkIdx(8)]; }
+      else if (t < T.turn) { x = STOP_X; }
+      else if (t < T.leave) {
+        x = STOP_X; flip = true;
+        if (t < T.sprayOn) img = F.alert;
+        else if (t < T.sprayOff) { img = F.up[Math.floor(t * 12) % 2]; shake = Math.floor(t * 12) % 2; }
+        else img = F.smug;
+      } else { x = STOP_X - (t - T.leave) * 50; flip = true; img = F.smugWalk[walkIdx(9)]; }
+      sadie(img, x + shake, y, flip);
+      ox = STOP_X + SW - 15; oy = y + 25; headX = x + 20; headY = y - 16;
     }
-    sadie(img, x + shake, y, flip);
-    if (t >= T.turn + 0.15 && t < T.sprayOn) bubble("!", STOP_X + 44, y - 16);
-    if (t >= T.mrow && t < T.leave + 0.6) bubble("MROW~", Math.max(2, x + 2), y - 16);
+    if (t >= T.turn + 0.15 && t < T.sprayOn) bubble("!", headX + 8, headY);
+    if (t >= T.mrow && t < T.leave + 0.6) bubble("MROW~", Math.max(2, headX - 30), headY);
 
-    // the stream (facing left, her back end is on the right of the sprite)
-    const ox = STOP_X + SW - 15, oy = y + 25;
+    // the stream (facing left, her back end is towards the stone)
     if (t >= T.sprayOn && t < T.sprayOff) {
       for (spawn += dt * 220; spawn >= 1; spawn--) drops.push({ x: ox, y: oy, vx: 92 + Math.random() * 14, vy: -62 - Math.random() * 14 });
       wet = Math.min(1, wet + dt * 0.45);
@@ -341,14 +358,16 @@ export function playGrave(canvas, { name, steps, onDone }) {
     raf = requestAnimationFrame(frame);
   }
 
-  let started = false;
+  let started = false, actor = null;
   const go = () => { if (started) return; started = true; reset(); raf = requestAnimationFrame(frame); };
-  // wait for the pixel font so the name on the stone isn't drawn in a fallback font
-  (document.fonts?.load ? document.fonts.load('16px "Press Start 2P"').catch(() => {}) : Promise.resolve()).then(go);
-  setTimeout(go, 800);
+  // wait for the pixel font (so the name isn't in a fallback font) and the 3D Sadie, but not forever
+  const font = document.fonts?.load ? document.fonts.load('16px "Press Start 2P"').catch(() => {}) : Promise.resolve();
+  const model = import("./sadie3d.js").then((m) => { actor = m.createSadieActor(128, 88, 26); }).catch((err) => console.warn("3D Sadie unavailable, using 2D", err));
+  Promise.all([font, model]).then(go);
+  setTimeout(go, 2500);
 
   return {
     replay() { reset(); if (!raf) raf = requestAnimationFrame(frame); },
-    stop() { cancelAnimationFrame(raf); raf = 0; },
+    stop() { cancelAnimationFrame(raf); raf = 0; actor?.dispose(); actor = null; },
   };
 }

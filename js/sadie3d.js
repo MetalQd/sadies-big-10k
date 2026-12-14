@@ -403,3 +403,70 @@ export function createSadie(canvas, opts = {}) {
     },
   };
 }
+
+// ---------- an "actor" Sadie for 2D scenes (the grave) ----------
+/**
+ * The same 3D Sadie, rendered into a small offscreen canvas on demand so a 2D scene can
+ * paste her in. Side-on (turned a little towards you so you still see her face).
+ * @param {number} w @param {number} h  canvas size in pixels (one pixel = one art pixel)
+ * @param {number} ppu  pixels per world unit
+ */
+export function createSadieActor(w = 96, h = 64, ppu = 19) {
+  const canvas = document.createElement("canvas");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: "low-power", preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1);
+  renderer.setSize(w, h, false);
+  renderer.setClearColor(0x000000, 0);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xffc2d6, 1.7));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  sun.position.set(3, 6, 5);
+  scene.add(sun);
+  const hw = w / 2 / ppu, hh = h / 2 / ppu;
+  const camera = new THREE.OrthographicCamera(-hw, hw, hh, -hh, 0.1, 50);
+  camera.position.set(0, 3.2, 9);
+  camera.lookAt(0, 1.3, 0);
+  // shift the view so her feet sit near the bottom edge
+  camera.position.add(new THREE.Vector3(0, 0.15, 0)); camera.updateMatrixWorld();
+  const cat = makeCat();
+  scene.add(cat.root);
+  const legPhase = [0, Math.PI, Math.PI, 0];
+  const v = new THREE.Vector3();
+  const toPx = (obj, local = [0, 0, 0]) => {
+    v.set(...local); obj.localToWorld(v); v.project(camera);
+    return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h];
+  };
+  const TURN = Math.PI / 2 - 0.45; // side-on, a little towards the viewer
+
+  return {
+    canvas, w, h,
+    /**
+     * @param {{ t?: number, walk?: boolean, face?: number, tailUp?: boolean, shiver?: number, eyes?: number, chinUp?: boolean }} p
+     *   face: 1 = facing right, -1 = facing left (in between = mid-turn, towards you)
+     */
+    render({ t = 0, walk = false, face = 1, tailUp = false, shiver = 0, eyes = 1, chinUp = false } = {}) {
+      const { root, torso, head, eyes: eyeArr, legs, tail, tailBase } = cat;
+      root.rotation.y = TURN * face;
+      torso.position.y = 0; torso.rotation.set(0, 0, shiver * 0.04);
+      legs.forEach((l) => { l.rotation.x = 0; });
+      head.rotation.set(chinUp ? -0.22 : Math.sin(t * 0.9) * 0.04, 0, 0);
+      tailBase.rotation.set(0.95, 0, 0);
+      tail.forEach((s, i) => { s.rotation.x = 0.12; s.rotation.y = Math.sin(t * 2 - i * 0.6) * 0.28; });
+      if (walk) {
+        const wv = t * 9;
+        legs.forEach((l, i) => { l.rotation.x = Math.sin(wv + legPhase[i]) * 0.55; });
+        torso.position.y = Math.abs(Math.sin(wv)) * 0.05;
+        head.rotation.x += Math.sin(wv * 2) * 0.03;
+        tailBase.rotation.x = 1.25;
+      }
+      if (tailUp) {
+        tailBase.rotation.set(1.5, 0, 0);
+        tail.forEach((s, i) => { s.rotation.x = i < 3 ? 0 : 0.15; s.rotation.y = shiver * 0.12 * (i % 2 ? 1 : -1); });
+      }
+      eyeArr.forEach((e) => { e.scale.y = eyes; });
+      renderer.render(scene, camera);
+      return { foot: toPx(root), rear: toPx(tailBase, [0, -0.12, 0.05]) };
+    },
+    dispose() { renderer.dispose(); renderer.forceContextLoss?.(); },
+  };
+}
