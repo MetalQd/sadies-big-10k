@@ -614,6 +614,7 @@ function renderMe() {
         <button class="btn" data-act="edit">EDIT</button></div>`
         : `<button class="btn btn-pink btn-block" data-act="join">JOIN THE CHALLENGE ▶</button>`}
     </div>
+    ${accountCard(me)}
     <div class="card px"><h2>📱 GET THE APP</h2>${install}
       <p class="small muted">It's free — no app store. It installs straight from this website and gets an icon on your home screen.</p></div>
     <div class="card px">
@@ -643,6 +644,7 @@ function renderMe() {
     </div>
     <p class="center small muted">Made with 💕 for Sadie · v1</p>`;
 
+  $('[data-act="google"]', el)?.addEventListener("click", googleFlow);
   $('[data-act="install"]', el)?.addEventListener("click", async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderMe(); });
   $('[data-act="edit"]', el)?.addEventListener("click", () => onboarding(true));
   $('[data-act="join"]', el)?.addEventListener("click", () => onboarding());
@@ -655,6 +657,40 @@ function renderMe() {
     $("[data-no]", m.el).onclick = m.close;
     $("[data-yes]", m.el).onclick = async () => { await S.store.leave(); m.close(); toast("You left the challenge"); renderAll(); };
   });
+}
+
+// ───────────────────────── Google: keep your spot on any browser/phone ─────────────────────────
+function accountCard(me) {
+  const acc = S.store.account?.();
+  if (!acc) return "";
+  if (acc.google) return `<div class="card px"><h2>🔒 YOUR SPOT</h2><p class="small" style="margin:0">Saved to Google${acc.email ? ` (<b>${esc(acc.email)}</b>)` : ""} ✓<br>Open the app in any browser or phone and tap <b>Sign in with Google</b> to pick up where you left off.</p></div>`;
+  return me
+    ? `<div class="card px"><h2>🔒 SAVE YOUR SPOT</h2><p class="small" style="margin-top:0">Right now your spot only lives in <b>this browser</b>. Save it to Google so you can open the app anywhere (Chrome, Samsung Internet, a new phone) without losing your steps.</p>
+        <button class="btn btn-pink btn-block" data-act="google">🔒 SAVE MY SPOT WITH GOOGLE</button></div>`
+    : `<div class="card px"><h2>🔑 ALREADY JOINED?</h2><p class="small" style="margin-top:0">Joined in another browser or phone and saved your spot to Google? Sign in to get it back.</p>
+        <button class="btn btn-block" data-act="google">🔑 SIGN IN WITH GOOGLE</button></div>`;
+}
+
+async function googleFlow() {
+  try {
+    const { result } = await S.store.useGoogle({
+      confirmSwitch: () => new Promise((ok) => {
+        const m = modal(`<h2 class="h2">YOU'RE ALREADY IN!</h2><p>That Google account already has a spot in the challenge from another browser. Use that one and remove the duplicate <b>${esc(getMe()?.name || "")}</b> here?</p>
+          <div class="row"><button class="btn" data-no>CANCEL</button><button class="btn btn-pink" data-yes>USE MY SPOT</button></div>`);
+        $("[data-no]", m.el).onclick = () => { m.close(); ok(false); };
+        $("[data-yes]", m.el).onclick = () => { m.close(); ok(true); };
+      }),
+    });
+    if (result === "linked") { toast("Spot saved to Google 🔒"); renderMe(); }
+    if (result === "switched") { toast("Welcome back! 💖"); setTimeout(() => location.reload(), 600); }
+  } catch (err) {
+    console.error(err);
+    const c = err.code || "";
+    if (c.includes("popup-closed") || c.includes("cancelled-popup")) return;
+    if (c.includes("popup-blocked")) return toast("Your browser blocked the Google window — allow pop-ups and try again");
+    if (c.includes("operation-not-allowed") || c.includes("unauthorized-domain")) return toast("Google sign-in isn't switched on yet 😿");
+    toast("Couldn't reach Google 😿 Try again");
+  }
 }
 
 // ───────────────────────── onboarding ─────────────────────────
@@ -673,10 +709,12 @@ function onboarding(editing = false) {
     <div class="swatches">${COLORS.map((c) => `<button style="background:${c}" data-col="${c}" class="${c === color ? "sel" : ""}" aria-label="Colour ${c}"></button>`).join("")}</div>
     ${editing ? "" : `<label class="small row" style="margin-top:14px;align-items:flex-start"><input type="checkbox" id="agree" style="margin-top:4px"/> <span>I'm in for <b>${money(CONFIG.buyIn)}</b>. I'll walk ${fmt(GOAL)} steps every day from ${esc(prettyDate(CONFIG.startDate))} — miss one and I'm out.</span></label>`}
     <button class="btn btn-pink btn-block btn-big" data-act="go" style="margin-top:14px">${editing ? "SAVE" : "I'M IN! 🐾"}</button>
-    ${editing ? "" : `<button class="btn btn-ghost btn-block" data-act="rules">read the full rules</button>`}`);
+    ${editing ? "" : `<button class="btn btn-ghost btn-block" data-act="rules">read the full rules</button>`}
+    ${editing || S.store.mode !== "online" ? "" : `<button class="btn btn-block" data-act="google" style="margin-top:8px">🔑 Already joined? Sign in with Google</button>`}`);
   drawSprite($("canvas", m.el));
   $$("[data-col]", m.el).forEach((b) => (b.onclick = () => { color = b.dataset.col; $$("[data-col]", m.el).forEach((x) => x.classList.toggle("sel", x === b)); }));
   $('[data-act="rules"]', m.el)?.addEventListener("click", rulesModal);
+  $('[data-act="google"]', m.el)?.addEventListener("click", () => { m.close(); googleFlow(); });
   $('[data-act="go"]', m.el).onclick = async () => {
     const name = $("#nm", m.el).value.trim().slice(0, 20);
     if (!name) return toast("What's your name? 🐾");

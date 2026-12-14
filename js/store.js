@@ -2,7 +2,8 @@
 //  - Local (demo): everything in localStorage on this device.
 //  - Firebase: shared Firestore leaderboard (free Spark plan), anonymous sign-in.
 // Interface: { mode, uid, watchPlayers(cb), saveProfile({name,color}), setSteps(date, n, hasProof),
-//             saveProof(date, steps, dataUrl), getProof(uid, date), setGameBest(n), leave() }
+//             saveProof(date, steps, dataUrl), getProof(uid, date), setGameBest(n), leave(),
+//             account() -> {google, email} | null, useGoogle({ confirmSwitch }) }
 
 const FB_VERSION = "11.0.2";
 
@@ -53,6 +54,8 @@ function createLocalStore(challengeId) {
     },
     async setGameBest(n) { mutate((p) => { p.game = Math.max(p.game || 0, n); }); },
     async leave() { const all = load(); delete all[uid]; localStorage.setItem(key, JSON.stringify(all)); emit(); },
+    account() { return null; },
+    async useGoogle() { return { result: "demo" }; },
   };
 }
 
@@ -72,10 +75,10 @@ async function createFirebaseStore(fbConfig, challengeId) {
     db = fs.getFirestore(app);
   }
 
-  const user = await new Promise((resolve, reject) => {
-    const stop = authMod.onAuthStateChanged(auth, (u) => { if (u) { stop(); resolve(u); } });
-    authMod.signInAnonymously(auth).catch(reject);
-  });
+  // Reuse whoever is already signed in on this browser (anonymous or Google); only make a new
+  // anonymous login when there's nobody — otherwise we'd sign a Google user out on every visit.
+  await auth.authStateReady();
+  const user = auth.currentUser || (await authMod.signInAnonymously(auth)).user;
 
   const uid = user.uid;
   const players = fs.collection(db, "challenges", challengeId, "players");
@@ -84,9 +87,37 @@ async function createFirebaseStore(fbConfig, challengeId) {
   const stamp = () => ({ updatedAt: fs.serverTimestamp() });
   let joined = false;
 
+  // Google keeps your spot across browsers & phones. Anonymous logins live in ONE browser only,
+  // so opening the link in Chrome after joining in Samsung Internet looks like a brand-new player.
+  // Linking keeps the same uid (so all your steps stay put); signing in elsewhere returns that uid.
+  const google = () => { const p = new authMod.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); return p; };
+  async function useGoogle({ confirmSwitch } = {}) {
+    const cur = auth.currentUser;
+    if (!cur.isAnonymous) return { result: "already" };
+    const hasSpot = (await fs.getDoc(me)).exists();
+    if (!hasSpot) {                       // nothing to keep here: just become the Google user
+      await authMod.signInWithPopup(auth, google());
+      return { result: "switched" };
+    }
+    try {
+      await authMod.linkWithPopup(cur, google());   // keep this spot, now saved to Google
+      return { result: "linked" };
+    } catch (err) {
+      if (err.code !== "auth/credential-already-in-use") throw err;
+      // This Google account already owns a spot from another browser → this one is a duplicate.
+      const cred = authMod.GoogleAuthProvider.credentialFromError(err);
+      if (!cred || !(await confirmSwitch?.())) return { result: "cancelled" };
+      await fs.deleteDoc(me);             // tidy up the duplicate before switching
+      await authMod.signInWithCredential(auth, cred);
+      return { result: "switched" };
+    }
+  }
+
   return {
     mode: "online",
     uid,
+    account() { const u = auth.currentUser; return { google: !!u && !u.isAnonymous, email: u?.email || "" }; },
+    useGoogle,
     watchPlayers(cb) {
       return fs.onSnapshot(players, (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
         (err) => console.error("leaderboard listener", err));
