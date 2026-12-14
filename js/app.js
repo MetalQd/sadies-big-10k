@@ -4,7 +4,7 @@ import { drawSprite } from "./sprite.js";
 import { drawIcon } from "./icons.js";
 import * as R from "./rules.js";
 import { createGame } from "./game.js";
-import { ding, isMuted, setMuted, unlockAudio, startIntroMusic } from "./sound.js";
+import { ding, meow, isMuted, setMuted, unlockAudio, startIntroMusic } from "./sound.js";
 
 // ───────────────────────── helpers ─────────────────────────
 const $ = (s, el = document) => el.querySelector(s);
@@ -568,7 +568,7 @@ function renderSadie() {
   $$("[data-s]", el).forEach((b) => (b.onclick = () => {
     const s = S.stage;
     switch (b.dataset.s) {
-      case "pet": s?.pet(); break;
+      case "pet": s?.pet(); meow(); break;
       case "party": s?.setState("idle"); s?.celebrate(); confetti(40); break;
       case "nap": s?.setState(s.state === "sleep" ? "idle" : "sleep"); break;
       case "walk": s?.setState(s.state === "walk" ? "idle" : "walk"); break;
@@ -586,7 +586,7 @@ async function startStage() {
     const { createSadie } = await import("./sadie3d.js");
     if (S.tab !== "sadie" || !document.contains(c)) return;
     S.stage = createSadie(c, { mode: "companion", pixelSize: 4 });
-    c.onclick = () => S.stage?.pet();
+    c.onclick = () => { S.stage?.pet(); meow(); };
   } catch (err) { console.warn("3D unavailable", err); c.replaceWith(Object.assign(document.createElement("p"), { className: "center", textContent: "🐱 (3D Sadie needs WebGL)" })); }
 }
 

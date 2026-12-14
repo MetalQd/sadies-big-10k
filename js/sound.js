@@ -1,4 +1,4 @@
-// All sounds are synthesized with WebAudio — no audio files to host.
+// Sounds are synthesized with WebAudio — except Sadie's real meows (audio/sadie-meows.mp3).
 // Game Boy-ish chiptune (pulse waves + triangle bass + noise drums), crunchy noms,
 // a cucumber EEK, and the croaky meow of a very old cat.
 
@@ -16,6 +16,7 @@ function ac() {
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      queueMicrotask(loadMeows); // fetch Sadie's real meows in the background
     }
     if (ctx.state === "suspended") ctx.resume()?.catch?.(() => {});
     return ctx;
@@ -158,9 +159,50 @@ export function gameOverJingle() {
   note(36, t + 0.64, 0.6, { type: "triangle", vol: 0.6, dest: sfxBus });
 }
 
-/** The meow of a very old, very dramatic cat: "mrrrrrOWWWwww" — creaky, wobbly, low. */
+// ───────────── Sadie's REAL meows ─────────────
+// One recording (audio/sadie-meows.mp3) holding 8 meows; these are [start, end, peak] in seconds,
+// found by scanning the loudness. Played as slices of one decoded buffer (an "audio sprite").
+const MEOWS = [
+  [1.04, 1.68, 0.094], [2.68, 3.27, 0.088], [4.42, 5.09, 0.119], [6.11, 6.79, 0.058],
+  [7.68, 8.27, 0.107], [9.60, 10.28, 0.107], [12.10, 13.27, 0.063], [14.70, 15.55, 0.083],
+];
+let meowBuf = null, meowLoading = null, lastMeow = -1;
+function loadMeows() {
+  if (meowBuf || meowLoading || !ctx) return meowLoading;
+  meowLoading = fetch(new URL("../audio/sadie-meows.mp3", import.meta.url))
+    .then((r) => r.arrayBuffer())
+    .then((a) => new Promise((ok, no) => ctx.decodeAudioData(a, ok, no)))
+    .then((b) => (meowBuf = b))
+    .catch(() => { meowLoading = null; });
+  return meowLoading;
+}
+
+function realMeow() {
+  let i; do { i = Math.floor(Math.random() * MEOWS.length); } while (i === lastMeow && MEOWS.length > 1);
+  lastMeow = i;
+  const [a, b, peak] = MEOWS[i];
+  const start = Math.max(0, a - 0.05), dur = b - a + 0.2;
+  const t = ctx.currentTime + 0.02;
+  const src = ctx.createBufferSource(); src.buffer = meowBuf;
+  const g = ctx.createGain(), level = Math.min(9, 0.75 / peak); // even out quiet & loud meows
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(level, t + 0.03);
+  g.gain.setValueAtTime(level, t + dur - 0.12);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(g).connect(sfxBus);
+  src.start(t, start, dur);
+}
+
+/** A meow from Sadie herself (falls back to the synth old-cat meow until the file has loaded). */
 export function meow() {
   if (!ac()) return;
+  if (meowBuf) return realMeow();
+  loadMeows();
+  synthMeow();
+}
+
+/** The meow of a very old, very dramatic cat: "mrrrrrOWWWwww" — creaky, wobbly, low. */
+function synthMeow() {
   const t = ctx.currentTime + 0.02;
   const dur = 0.95 + Math.random() * 0.35;
   const p = 0.9 + Math.random() * 0.15; // each meow a bit different
@@ -273,7 +315,7 @@ function fanfare(t, dest) {
 }
 
 /** Call from a tap/click (so the browser allows sound) to get the audio engine ready early. */
-export function unlockAudio() { ac(); }
+export function unlockAudio() { ac(); loadMeows(); }
 
 /** Starts the intro soundtrack. Returns { stop() }. */
 export function startIntroMusic() {
