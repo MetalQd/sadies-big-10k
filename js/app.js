@@ -208,6 +208,9 @@ function renderToday() {
     return f >= 1 ? '<i class="on"></i>' : f > 0 ? `<i class="part" style="--p:${Math.round(f * 100)}%"></i>` : "<i></i>";
   }).join("");
 
+  const saveNag = me && S.store.mode === "online" && S.store.account && !S.store.account().google
+    ? `<div class="notice px" style="margin-top:12px"><b>🔒 SAVE YOUR SPOT</b>Your spot only lives in this browser right now. One tap saves it to Google so it works anywhere.
+        <button class="btn btn-pink btn-block" data-act="google" style="margin-top:8px">SAVE MY SPOT WITH GOOGLE</button></div>` : "";
   let controls = "";
   if (!me) {
     controls = R.registrationOpen(CONFIG, NOW()) || S.store.mode === "demo"
@@ -252,6 +255,7 @@ function renderToday() {
       <div class="steps-of">${n >= GOAL ? "✨ SAFE! Sadie approves ✨" : `of ${fmt(GOAL)} · <b>${fmt(GOAL - n)}</b> to go`}</div>
       <div class="pbar">${segs}<span class="paw" style="left:${Math.max(4, Math.min(96, pct * 100))}%">🐾</span></div>
       ${controls}
+      ${saveNag}
     </div>
     <div class="card px">
       <h2>📈 LAST 7 DAYS</h2>
@@ -278,6 +282,7 @@ function renderToday() {
   input?.addEventListener("keydown", (e) => { if (e.key === "Enter") set(); });
   input?.addEventListener("blur", () => setTimeout(() => S.todayDirty && renderToday(), 200));
   $('[data-act="shot"]', el)?.addEventListener("click", () => $("#shotInput").click());
+  $('[data-act="google"]', el)?.addEventListener("click", googleFlow);
   $('[data-act="join"]', el)?.addEventListener("click", () => onboarding());
 }
 
@@ -645,6 +650,7 @@ function renderMe() {
     <p class="center small muted">Made with 💕 for Sadie · v1</p>`;
 
   $('[data-act="google"]', el)?.addEventListener("click", googleFlow);
+  $('[data-act="signin"]', el)?.addEventListener("click", googleSignIn);
   $('[data-act="install"]', el)?.addEventListener("click", async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderMe(); });
   $('[data-act="edit"]', el)?.addEventListener("click", () => onboarding(true));
   $('[data-act="join"]', el)?.addEventListener("click", () => onboarding());
@@ -663,12 +669,13 @@ function renderMe() {
 function accountCard(me) {
   const acc = S.store.account?.();
   if (!acc) return "";
+  if (acc.google && !me) return "";
   if (acc.google) return `<div class="card px"><h2>🔒 YOUR SPOT</h2><p class="small" style="margin:0">Saved to Google${acc.email ? ` (<b>${esc(acc.email)}</b>)` : ""} ✓<br>Open the app in any browser or phone and tap <b>Sign in with Google</b> to pick up where you left off.</p></div>`;
   return me
     ? `<div class="card px"><h2>🔒 SAVE YOUR SPOT</h2><p class="small" style="margin-top:0">Right now your spot only lives in <b>this browser</b>. Save it to Google so you can open the app anywhere (Chrome, Samsung Internet, a new phone) without losing your steps.</p>
         <button class="btn btn-pink btn-block" data-act="google">🔒 SAVE MY SPOT WITH GOOGLE</button></div>`
-    : `<div class="card px"><h2>🔑 ALREADY JOINED?</h2><p class="small" style="margin-top:0">Joined in another browser or phone and saved your spot to Google? Sign in to get it back.</p>
-        <button class="btn btn-block" data-act="google">🔑 SIGN IN WITH GOOGLE</button></div>`;
+    : `<div class="card px"><h2>🔑 ALREADY JOINED?</h2><p class="small" style="margin-top:0">Joined on another browser or phone? Sign in with Google to get your spot back.</p>
+        <button class="btn btn-block" data-act="signin">🔑 SIGN IN WITH GOOGLE</button></div>`;
 }
 
 async function googleFlow() {
@@ -684,14 +691,24 @@ async function googleFlow() {
     });
     if (result === "linked") { toast("Spot saved to Google 🔒"); renderMe(); }
     if (result === "switched") { toast("Welcome back! 💖"); setTimeout(() => location.reload(), 600); }
-  } catch (err) {
-    console.error(err);
-    const c = err.code || "";
-    if (c.includes("popup-closed") || c.includes("cancelled-popup")) return;
-    if (c.includes("popup-blocked")) return toast("Your browser blocked the Google window — allow pop-ups and try again");
-    if (c.includes("operation-not-allowed") || c.includes("unauthorized-domain")) return toast("Google sign-in isn't switched on yet 😿");
-    toast("Couldn't reach Google 😿 Try again");
-  }
+  } catch (err) { googleError(err); }
+}
+
+async function googleSignIn() {
+  try {
+    const { result } = await S.store.signInWithGoogle();
+    toast(result === "welcome-back" ? "Welcome back! 💖" : "Signed in — now join the challenge 🐾");
+    setTimeout(() => location.reload(), 700);
+  } catch (err) { googleError(err); }
+}
+
+function googleError(err) {
+  console.error(err);
+  const c = err?.code || "";
+  if (c.includes("popup-closed") || c.includes("cancelled-popup")) return;
+  if (c.includes("popup-blocked")) return toast("Your browser blocked the Google window — allow pop-ups and try again");
+  if (c.includes("operation-not-allowed") || c.includes("unauthorized-domain")) return toast("Google sign-in isn't switched on yet 😿");
+  toast("Couldn't reach Google 😿 Try again");
 }
 
 // ───────────────────────── onboarding ─────────────────────────
@@ -709,18 +726,26 @@ function onboarding(editing = false) {
     <label class="lbl">YOUR COLOUR</label>
     <div class="swatches">${COLORS.map((c) => `<button style="background:${c}" data-col="${c}" class="${c === color ? "sel" : ""}" aria-label="Colour ${c}"></button>`).join("")}</div>
     ${editing ? "" : `<label class="small row" style="margin-top:14px;align-items:flex-start"><input type="checkbox" id="agree" style="margin-top:4px"/> <span>I'm in for <b>${money(CONFIG.buyIn)}</b>. I'll walk ${fmt(GOAL)} steps every day from ${esc(prettyDate(CONFIG.startDate))} — miss one and I'm out.</span></label>`}
-    <button class="btn btn-pink btn-block btn-big" data-act="go" style="margin-top:14px">${editing ? "SAVE" : "I'M IN! 🐾"}</button>
-    ${editing ? "" : `<button class="btn btn-ghost btn-block" data-act="rules">read the full rules</button>`}
-    ${editing || S.store.mode !== "online" ? "" : `<button class="btn btn-block" data-act="google" style="margin-top:8px">🔑 Already joined? Sign in with Google</button>`}`);
+    <button class="btn btn-pink btn-block btn-big" data-act="go" style="margin-top:14px">${editing ? "SAVE" : S.store.mode === "online" && !S.store.account()?.google ? "JOIN WITH GOOGLE 🐾" : "I'M IN! 🐾"}</button>
+    ${editing || S.store.mode !== "online" ? "" : `<p class="small muted center" style="margin:8px 0 0">Google keeps your spot safe — open the app in any browser or phone and you're still you. Already joined? This gets you back in.</p>`}
+    ${editing ? "" : `<button class="btn btn-ghost btn-block" data-act="rules">read the full rules</button>`}`);
   drawSprite($("canvas", m.el));
   $$("[data-col]", m.el).forEach((b) => (b.onclick = () => { color = b.dataset.col; $$("[data-col]", m.el).forEach((x) => x.classList.toggle("sel", x === b)); }));
   $('[data-act="rules"]', m.el)?.addEventListener("click", rulesModal);
-  $('[data-act="google"]', m.el)?.addEventListener("click", () => { m.close(); googleFlow(); });
   $('[data-act="go"]', m.el).onclick = async () => {
     const name = $("#nm", m.el).value.trim().slice(0, 20);
     if (!name) return toast("What's your name? 🐾");
     if (!editing && !$("#agree", m.el).checked) return toast("Tick the box to accept the rules 📜");
     localStorage.setItem("sadie.name", name);
+    if (!editing && S.store.mode === "online") {
+      let result;
+      try { ({ result } = await S.store.joinWithGoogle({ name, color })); }   // popup opens straight from this tap
+      catch (err) { return googleError(err); }
+      m.close();
+      toast(result === "welcome-back" ? "Welcome back! You're already in 💖" : `Welcome, ${esc(name)}! 💖`);
+      sessionStorage.setItem("sadie.justJoined", name);
+      return setTimeout(() => location.reload(), 700);   // restart as your Google self
+    }
     try {
       await S.store.saveProfile({ name, color });
     } catch (err) { console.error(err); return toast("Couldn't save 😿 Try again"); }
@@ -862,6 +887,8 @@ async function boot() {
   });
   renderAll();
   startCompanion();
+  const joinedAs = sessionStorage.getItem("sadie.justJoined");
+  if (joinedAs) { sessionStorage.removeItem("sadie.justJoined"); setTimeout(() => { S.sadie?.celebrate(); say(`Hi ${joinedAs}! I'm the referee 😼`); }, 1200); }
   // keep countdowns & day rollover fresh
   setInterval(() => { if (S.tab === "today" && !$("#modalRoot").children.length) renderToday(); }, 60000);
 }

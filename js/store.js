@@ -56,6 +56,8 @@ function createLocalStore(challengeId) {
     async leave() { const all = load(); delete all[uid]; localStorage.setItem(key, JSON.stringify(all)); emit(); },
     account() { return null; },
     async useGoogle() { return { result: "demo" }; },
+    async joinWithGoogle(p) { await this.saveProfile(p); return { result: "joined" }; },
+    async signInWithGoogle() { return { result: "demo" }; },
   };
 }
 
@@ -147,6 +149,21 @@ async function createFirebaseStore(fbConfig, challengeId) {
     watchPlayers(cb) {
       return fs.onSnapshot(players, (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
         (err) => console.error("leaderboard listener", err));
+    },
+    // Join = sign in with Google + create your spot. If that Google account already has a spot
+    // (joined on another browser/phone), you just get it back — so nobody can double up.
+    // NB: the popup must be the FIRST await, straight from the tap, or Safari blocks it.
+    async joinWithGoogle({ name, color }) {
+      if (auth.currentUser.isAnonymous) await authMod.signInWithPopup(auth, google());
+      const ref = fs.doc(players, auth.currentUser.uid);
+      if ((await fs.getDoc(ref)).exists()) return { result: "welcome-back" };
+      await fs.setDoc(ref, { name, color, days: {}, proof: {}, joinedAt: Date.now(), ...stamp() });
+      return { result: "joined" };
+    },
+    async signInWithGoogle() {
+      await authMod.signInWithPopup(auth, google());
+      const exists = (await fs.getDoc(fs.doc(players, auth.currentUser.uid))).exists();
+      return { result: exists ? "welcome-back" : "no-spot" };
     },
     async saveProfile({ name, color }) {
       if (!joined) {
