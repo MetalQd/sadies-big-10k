@@ -147,7 +147,8 @@ label.lbl { font-family: var(--pixel-font); font-size: 9px; display: block; marg
 
 .log-row { display: flex; gap: 6px; margin-top: 16px; }
 .log-row input { flex: 1; min-width: 0; }
-.quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin-top: 8px; }
+.log-row input.dirty { border-color: var(--pink-deep); background: #fff4f8; }
+.quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin-top: 8px; }
 .quick .btn { font-size: 9px; padding: 10px 4px; }
 .locked { margin-top: 14px; text-align: center; font-size: 14px; padding: 10px; background: #f6eef0; border: 2px dashed var(--ink-soft); }
 .proof-tag { font-family: var(--pixel-font); font-size: 8px; }

@@ -15,7 +15,9 @@ createServer(async (req, res) => {
   const file = normalize(join(root, p));
   if (!file.startsWith(normalize(root))) { res.writeHead(403); return res.end(); }
   try {
-    const body = await readFile(file);
+    let body = await readFile(file);
+    // DEMO=1: hide the Firebase key so the app runs in on-device demo mode (for trying UI changes)
+    if (process.env.DEMO && p === "/js/config.js") body = body.toString().replace(/apiKey:\s*"[^"]*"/, 'apiKey: ""');
     res.writeHead(200, { "content-type": types[extname(file)] || "application/octet-stream", "cache-control": "no-cache" });
     res.end(body);
   } catch { res.writeHead(404); res.end("not found"); }

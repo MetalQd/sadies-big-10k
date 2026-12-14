@@ -189,7 +189,8 @@ function badgesFor(me) {
 
 function renderToday() {
   const el = $("#tab-today");
-  if (el.contains(document.activeElement) && document.activeElement.tagName === "INPUT") { S.todayDirty = true; return; }
+  // don't wipe a number someone is typing or has nudged but not saved yet
+  if ((el.contains(document.activeElement) && document.activeElement.tagName === "INPUT") || $("#stepInput.dirty", el)) { S.todayDirty = true; return; }
   S.todayDirty = false;
   const me = getMe();
   const g = summary();
@@ -219,14 +220,16 @@ function renderToday() {
   } else if (open) {
     controls = `
       <div class="log-row">
-        <input id="stepInput" type="number" inputmode="numeric" min="0" max="150000" placeholder="${n ? fmt(n) : "steps"}" aria-label="Steps for ${esc(dayLabel(k))}" />
+        <input id="stepInput" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done" value="${n ? fmt(n) : ""}" placeholder="type your steps" aria-label="Steps for ${esc(dayLabel(k))}" />
         <button class="btn btn-pink" data-act="set">SET</button>
       </div>
       <div class="quick">
+        <button class="btn" data-add="-1000">-1,000</button>
+        <button class="btn" data-add="-100">-100</button>
+        <button class="btn" data-add="100">+100</button>
         <button class="btn" data-add="1000">+1,000</button>
-        <button class="btn" data-add="2500">+2,500</button>
-        <button class="btn" data-add="5000">+5,000</button>
       </div>
+      <div class="center muted small" style="margin-top:4px">Tap the box to type any number, or nudge it, then hit SET</div>
       <button class="btn btn-sky btn-block" data-act="shot" style="margin-top:8px">📸 READ FROM SCREENSHOT</button>
       <div class="center muted small" style="margin-top:8px">${n ? (me.proof?.[k] ? "📸 Screenshot proof saved" : "✍️ Typed in — a screenshot adds proof") : `Due by ${R.closeTime(k, CONFIG.graceHour).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}`}</div>`;
   } else {
@@ -273,11 +276,20 @@ function renderToday() {
     line.style.bottom = `${18 + barArea * (GOAL / maxV)}px`;
   }
 
-  $$("[data-nav]", el).forEach((b) => (b.onclick = () => { S.viewDate = R.addDays(S.viewDate, +b.dataset.nav); renderToday(); }));
-  $$("[data-day]", el).forEach((b) => (b.onclick = () => { S.viewDate = b.dataset.day; renderToday(); }));
-  $$("[data-add]", el).forEach((b) => (b.onclick = () => logSteps(k, stepsOf(getMe(), k) + +b.dataset.add)));
   const input = $("#stepInput", el);
-  const set = () => { const v = parseInt(input.value.replace(/\D/g, ""), 10); if (!isNaN(v)) { input.blur(); logSteps(k, v); } };
+  const goDay = (d) => { input?.classList.remove("dirty"); S.viewDate = d; renderToday(); };
+  $$("[data-nav]", el).forEach((b) => (b.onclick = () => goDay(R.addDays(S.viewDate, +b.dataset.nav))));
+  $$("[data-day]", el).forEach((b) => (b.onclick = () => goDay(b.dataset.day)));
+  const typed = () => parseInt((input?.value || "").replace(/\D/g, ""), 10);
+  // nudges only change the box; SET saves it
+  $$("[data-add]", el).forEach((b) => (b.onclick = () => {
+    const cur = isNaN(typed()) ? stepsOf(getMe(), k) : typed();
+    input.value = fmt(Math.max(0, Math.min(150000, cur + +b.dataset.add)));
+    input.classList.add("dirty");
+  }));
+  input?.addEventListener("focus", () => input.select());
+  input?.addEventListener("input", () => input.classList.add("dirty"));
+  const set = () => { const v = typed(); if (!isNaN(v)) { input.classList.remove("dirty"); input.blur(); logSteps(k, v); } };
   $('[data-act="set"]', el)?.addEventListener("click", set);
   input?.addEventListener("keydown", (e) => { if (e.key === "Enter") set(); });
   input?.addEventListener("blur", () => setTimeout(() => S.todayDirty && renderToday(), 200));
@@ -290,6 +302,7 @@ async function logSteps(date, n, proofImg = null) {
   const me = getMe();
   if (!me) return onboarding();
   n = Math.max(0, Math.min(150000, Math.round(n)));
+  $("#stepInput")?.classList.remove("dirty");
   if (!R.isOpen(CONFIG, date, NOW())) return toast("That day is closed 🔒");
   const before = stepsOf(me, date);
   me.days = { ...(me.days || {}), [date]: n };
@@ -590,7 +603,7 @@ async function startStage() {
   try {
     const { createSadie } = await import("./sadie3d.js");
     if (S.tab !== "sadie" || !document.contains(c)) return;
-    S.stage = createSadie(c, { mode: "companion", pixelSize: 4 });
+    S.stage = createSadie(c, { mode: "companion", pixelSize: 2 });
     c.onclick = () => { S.stage?.pet(); meow(); };
   } catch (err) { console.warn("3D unavailable", err); c.replaceWith(Object.assign(document.createElement("p"), { className: "center", textContent: "🐱 (3D Sadie needs WebGL)" })); }
 }
@@ -795,7 +808,7 @@ async function playIntro() {
   try {
     const { createSadie } = await loading;
     if (done) return;
-    const px = Math.max(3, Math.round(Math.min(innerWidth, innerHeight) / 170));
+    const px = Math.max(2, Math.round(Math.min(innerWidth, innerHeight) / 340));
     sad = createSadie($("#introCanvas"), {
       mode: "intro", pixelSize: px,
       onProgress: (p) => { $("#introSteps").textContent = fmt(p * 10000); },
@@ -813,7 +826,7 @@ async function startCompanion() {
   try {
     const { createSadie } = await import("./sadie3d.js");
     const h = NOW().getHours();
-    S.sadie = createSadie($("#companionCanvas"), { mode: "companion", pixelSize: 3, state: h >= 23 || h < 6 ? "sleep" : "idle" });
+    S.sadie = createSadie($("#companionCanvas"), { mode: "companion", pixelSize: 2, state: h >= 23 || h < 6 ? "sleep" : "idle" });
     $("#companion").onclick = () => {
       if (S.sadie.state === "sleep") { S.sadie.setState("idle"); say("Mrrrp?! I was napping 😾"); return; }
       S.sadie.pet(); say(sadieLine());
