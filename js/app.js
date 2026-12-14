@@ -4,6 +4,7 @@ import { drawSprite } from "./sprite.js";
 import { drawIcon } from "./icons.js";
 import * as R from "./rules.js";
 import { createGame } from "./game.js";
+import { graveIcon, playGrave } from "./grave.js";
 import { ding, meow, isMuted, setMuted, unlockAudio, startIntroMusic } from "./sound.js";
 
 // ───────────────────────── helpers ─────────────────────────
@@ -394,7 +395,8 @@ function renderSquad() {
   const today = TODAY();
   const players = g.entrants.map((p) => {
     const st = g.statuses.get(p.id);
-    return { ...p, _st: st, _out: g.started && st.out, _champ: g.champions.includes(p) };
+    const champ = g.champions.includes(p);
+    return { ...p, _st: st, _out: g.started && st.out, _champ: champ, _dead: g.started && st.out && !champ };
   });
   const totalFrom = g.started ? CONFIG.startDate : null;
   const val = {
@@ -420,7 +422,7 @@ function renderSquad() {
       `${p.proof?.[today] ? "📸 " : ""}${stepsOf(p, today) >= GOAL ? "safe today ✓" : `${fmt(GOAL - stepsOf(p, today))} to go`}`;
     return `<li class="${p.id === S.uid ? "me" : ""} ${p._out ? "out" : ""}" data-pid="${esc(p.id)}">
       <span class="rank">${medal}</span>${avatar(p)}
-      <div style="min-width:0"><div class="nm">${esc(p.name)}</div><div class="meta">${tag} ${meta}</div>
+      <div style="min-width:0"><div class="nm">${p._dead ? `<s>${esc(p.name)}</s> <img class="grave-ico" src="${graveIcon()}" alt="(out)">` : esc(p.name)}</div><div class="meta">${tag} ${meta}</div>
         ${S.board !== "arcade" ? `<div class="mini"><b style="width:${Math.min(100, (stepsOf(p, today) / GOAL) * 100)}%"></b></div>` : ""}</div>
       <span class="val">${S.board === "arcade" ? v : fmt(v)}</span></li>`;
   }).join("");
@@ -447,7 +449,10 @@ function renderSquad() {
       ${rows ? `<ul class="board">${rows}</ul>` : `<p class="center muted">No one here yet. Invite your friends! 💌</p>`}
     </div>`;
   $$("[data-board]", el).forEach((b) => (b.onclick = () => { S.board = b.dataset.board; renderSquad(); }));
-  $$("[data-pid]", el).forEach((li) => (li.onclick = () => playerModal(players.find((p) => p.id === li.dataset.pid))));
+  $$("[data-pid]", el).forEach((li) => (li.onclick = () => {
+    const p = players.find((q) => q.id === li.dataset.pid);
+    p?._dead ? graveModal(p) : playerModal(p);
+  }));
   $('[data-act="invite"]', el).onclick = invite;
   $('[data-act="rules"]', el).onclick = rulesModal;
 }
@@ -477,6 +482,23 @@ function playerModal(p) {
     <div class="daygrid">${cells.join("")}</div>
     <p class="small muted">📸 = screenshot proof. Tap it to check their receipts.</p>`);
   $$("[data-proof]", m.el).forEach((b) => (b.onclick = () => showProof(p, b.dataset.proof)));
+}
+
+/** A knocked-out player's grave. Sadie pays her respects (in her own way). */
+function graveModal(p) {
+  const st = p._st || R.playerStatus(CONFIG, p, NOW());
+  // final total: day 1 up to and including the day they went out
+  const total = Object.entries(p.days || {}).reduce((s, [k, v]) => (k >= CONFIG.startDate && k <= st.day ? s + (v || 0) : s), 0);
+  const m = modal(`<h2 class="h2" style="margin-top:0">🪦 HERE LIES ${esc(p.name)}</h2>
+    <div class="grave-wrap"><canvas class="grave-canvas" aria-label="${esc(p.name)}'s gravestone: ${fmt(total)} steps. Sadie walks up and pees on it."></canvas></div>
+    <p class="small muted center" style="margin:8px 0 0">Missed 10K on day ${st.dayNum} with ${fmt(st.steps)} steps. Sadie has thoughts.</p>
+    <div class="row" style="justify-content:center;margin-top:10px">
+      <button class="btn" data-act="again">▶ AGAIN</button>
+      <button class="btn btn-sky" data-act="stats">📊 THEIR STATS</button>
+    </div>`, { onClose: () => scene.stop() });
+  const scene = playGrave($(".grave-canvas", m.el), { name: p.name, steps: total });
+  $('[data-act="again"]', m.el).onclick = () => scene.replay();
+  $('[data-act="stats"]', m.el).onclick = () => { scene.stop(); m.close(); playerModal(p); };
 }
 
 async function showProof(p, date) {

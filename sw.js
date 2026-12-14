@@ -1,9 +1,9 @@
 // Service worker: offline app shell + "share a screenshot to Sadie" (Android share target).
-const VERSION = "sadie-v16";
+const VERSION = "sadie-v17";
 const SHELL = [
   "./", "./index.html", "./css/style.css", "./manifest.webmanifest",
   "./js/app.js", "./js/config.js", "./js/store.js", "./js/rules.js", "./js/sprite.js", "./js/icons.js",
-  "./js/sadie3d.js", "./js/game.js", "./js/sound.js", "./js/ocr.js",
+  "./js/sadie3d.js", "./js/game.js", "./js/grave.js", "./js/sound.js", "./js/ocr.js",
   "./icons/icon-192.png", "./icons/icon-512.png", "./audio/sadie-meows.mp3",
 ];
 const CDN_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com", "cdn.jsdelivr.net", "www.gstatic.com"];

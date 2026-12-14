@@ -330,3 +330,9 @@ details { margin: 8px 0; }
 summary { font-family: var(--pixel-font); font-size: 9px; cursor: pointer; padding: 8px 0; }
 code { background: #fff; border: 1px solid #e5cfd7; padding: 1px 4px; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- graveyard ---------- */
+.board li.out .nm s { text-decoration-thickness: 2px; text-decoration-color: var(--ink); }
+.grave-ico { width: 14px; height: 18px; image-rendering: pixelated; vertical-align: -2px; }
+.grave-wrap { border: 3px solid var(--ink); background: #9c8cff; line-height: 0; }
+.grave-canvas { width: 100%; height: auto; aspect-ratio: 4 / 3; image-rendering: pixelated; display: block; }

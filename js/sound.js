@@ -63,6 +63,24 @@ function noise(t, dur, { vol = 0.4, type = "highpass", freq = 6000, q = 0.7, des
   src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
 }
 
+/** A soft, wobbly "psssssh" (for the grave scene). Returns nothing; silent when muted. */
+export function psss(dur = 2) {
+  if (!ac()) return;
+  const t = ctx.currentTime;
+  const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 2600; f.Q.value = 1.2;
+  const wob = ctx.createOscillator(); wob.frequency.value = 7;
+  const wobAmt = ctx.createGain(); wobAmt.gain.value = 500;
+  wob.connect(wobAmt).connect(f.frequency);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.22, t + 0.15);
+  g.gain.setValueAtTime(0.22, t + dur - 0.4);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(sfxBus);
+  src.start(t); wob.start(t); src.stop(t + dur + 0.05); wob.stop(t + dur + 0.05);
+}
+
 // ───────────── the desk bell ─────────────
 export function ding() {
   if (!ac()) return;
