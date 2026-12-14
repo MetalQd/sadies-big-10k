@@ -89,22 +89,22 @@ export function funeralMarch() {
   };
 }
 
-/** A soft, wobbly "psssssh" (for the grave scene). Returns nothing; silent when muted. */
-export function psss(dur = 2) {
+/** Little sound effects for the grave scene. Silent when muted. */
+export function plop() { // a poop landing
   if (!ac()) return;
   const t = ctx.currentTime;
-  const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
-  const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 2600; f.Q.value = 1.2;
-  const wob = ctx.createOscillator(); wob.frequency.value = 7;
-  const wobAmt = ctx.createGain(); wobAmt.gain.value = 500;
-  wob.connect(wobAmt).connect(f.frequency);
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.22, t + 0.15);
-  g.gain.setValueAtTime(0.22, t + dur - 0.4);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f).connect(g).connect(sfxBus);
-  src.start(t); wob.start(t); src.stop(t + dur + 0.05); wob.stop(t + dur + 0.05);
+  note(74, t, 0.12, { type: "sine", vol: 0.5, slide: 50, dest: sfxBus });
+  noise(t + 0.02, 0.08, { type: "lowpass", freq: 900, vol: 0.25, dest: sfxBus });
+}
+export function boing() { // a jump
+  if (!ac()) return;
+  note(55, ctx.currentTime, 0.28, { duty: 0.5, vol: 0.3, slide: 79, dest: sfxBus });
+}
+export function thud() { // a word slamming in
+  if (!ac()) return;
+  const t = ctx.currentTime;
+  note(38, t, 0.22, { duty: 0.5, vol: 0.45, slide: 26, dest: sfxBus });
+  noise(t, 0.12, { type: "lowpass", freq: 500, vol: 0.4, dest: sfxBus });
 }
 
 // ───────────── the desk bell ─────────────

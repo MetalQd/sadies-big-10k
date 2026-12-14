@@ -441,14 +441,17 @@ export function createSadieActor(w = 96, h = 64, ppu = 19) {
   return {
     canvas, w, h,
     /**
-     * @param {{ t?: number, walk?: boolean, face?: number, tailUp?: boolean, shiver?: number, eyes?: number, chinUp?: boolean }} p
-     *   face: 1 = facing right, -1 = facing left (in between = mid-turn, towards you)
+     * @param {{ t?: number, walk?: boolean, face?: number, tailUp?: boolean, shiver?: number, eyes?: number,
+     *   chinUp?: boolean, squat?: number, crouch?: number, air?: boolean, sleep?: boolean }} p
+     *   face: 1 = facing right, -1 = facing left, 0 = facing you (in between = mid-turn)
+     *   squat/crouch: 0..1. sleep: curled up (eyes > 0.5 = awake but still lying down)
+     * @returns {{ foot: number[], rear: number[], head: number[] }} canvas-pixel positions
      */
-    render({ t = 0, walk = false, face = 1, tailUp = false, shiver = 0, eyes = 1, chinUp = false } = {}) {
+    render({ t = 0, walk = false, face = 1, tailUp = false, shiver = 0, eyes = 1, chinUp = false, squat = 0, crouch = 0, air = false, sleep = false } = {}) {
       const { root, torso, head, eyes: eyeArr, legs, tail, tailBase } = cat;
       root.rotation.y = TURN * face;
       torso.position.y = 0; torso.rotation.set(0, 0, shiver * 0.04);
-      legs.forEach((l) => { l.rotation.x = 0; });
+      legs.forEach((l) => { l.rotation.x = 0; l.position.y = 0.62; });
       head.rotation.set(chinUp ? -0.22 : Math.sin(t * 0.9) * 0.04, 0, 0);
       tailBase.rotation.set(0.95, 0, 0);
       tail.forEach((s, i) => { s.rotation.x = 0.12; s.rotation.y = Math.sin(t * 2 - i * 0.6) * 0.28; });
@@ -463,9 +466,23 @@ export function createSadieActor(w = 96, h = 64, ppu = 19) {
         tailBase.rotation.set(1.5, 0, 0);
         tail.forEach((s, i) => { s.rotation.x = i < 3 ? 0 : 0.15; s.rotation.y = shiver * 0.12 * (i % 2 ? 1 : -1); });
       }
+      if (squat) { // back end down, front up
+        torso.position.y = -0.2 * squat; torso.rotation.x = -0.35 * squat;
+        legs.forEach((l, i) => { if (i >= 2) l.position.y = 0.62 - 0.12 * squat; });
+      }
+      if (crouch) { torso.position.y = -0.15 * crouch; legs.forEach((l) => { l.position.y = 0.62 - 0.1 * crouch; }); }
+      if (air) { legs.forEach((l, i) => { l.rotation.x = i < 2 ? -0.7 : 0.7; }); tailBase.rotation.x = 0.6; }
+      if (sleep) { // same curl-up as her nap on the Sadie tab
+        torso.position.y = -0.38;
+        legs.forEach((l, i) => { l.position.y = 0.26; l.rotation.x = i < 2 ? -1.35 : 1.35; });
+        head.rotation.set(0.28, 0.25, 0.1);
+        if (eyes > 0.5) head.rotation.set(-0.05, 0, 0.15); // awake: head up, little tilt
+        tailBase.rotation.set(0.15, 0, 0);
+        tail.forEach((s) => { s.rotation.x = 0; s.rotation.y = 0.5; });
+      }
       eyeArr.forEach((e) => { e.scale.y = eyes; });
       renderer.render(scene, camera);
-      return { foot: toPx(root), rear: toPx(tailBase, [0, -0.12, 0.05]) };
+      return { foot: toPx(root), rear: toPx(tailBase, [0, -0.3, 0.05]), head: toPx(head, [0, 0, 0.3]) };
     },
     dispose() { renderer.dispose(); renderer.forceContextLoss?.(); },
   };

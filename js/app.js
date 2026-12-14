@@ -490,7 +490,7 @@ function graveModal(p) {
   // final total: day 1 up to and including the day they went out
   const total = Object.entries(p.days || {}).reduce((s, [k, v]) => (k >= CONFIG.startDate && k <= st.day ? s + (v || 0) : s), 0);
   const m = modal(`<h2 class="h2" style="margin-top:0">🪦 HERE LIES ${esc(p.name)}</h2>
-    <div class="grave-wrap"><canvas class="grave-canvas" aria-label="${esc(p.name)}'s gravestone: ${fmt(total)} steps. Sadie walks up and pees on it."></canvas></div>
+    <div class="grave-wrap"><canvas class="grave-canvas" aria-label="${esc(p.name)}'s gravestone: ${fmt(total)} steps. Sadie poops on it, naps on top, and says you got lugged."></canvas></div>
     <p class="small muted center" style="margin:8px 0 0">Missed 10K on day ${st.dayNum} with ${fmt(st.steps)} steps. Sadie has thoughts.</p>
     <div class="row" style="justify-content:center;margin-top:10px">
       <button class="btn" data-act="again">▶ AGAIN</button>
