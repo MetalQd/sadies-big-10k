@@ -674,6 +674,7 @@ function accountCard(me) {
 async function googleFlow() {
   try {
     const { result } = await S.store.useGoogle({
+      hasSpot: !!getMe(),
       confirmSwitch: () => new Promise((ok) => {
         const m = modal(`<h2 class="h2">YOU'RE ALREADY IN!</h2><p>That Google account is already in use in another browser. Combine <b>${esc(getMe()?.name || "")}</b> here with that spot? You'll keep the best steps from each day — nothing is lost.</p>
           <div class="row"><button class="btn" data-no>CANCEL</button><button class="btn btn-pink" data-yes>COMBINE</button></div>`);

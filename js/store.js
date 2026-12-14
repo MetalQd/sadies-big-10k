@@ -3,7 +3,7 @@
 //  - Firebase: shared Firestore leaderboard (free Spark plan), anonymous sign-in.
 // Interface: { mode, uid, watchPlayers(cb), saveProfile({name,color}), setSteps(date, n, hasProof),
 //             saveProof(date, steps, dataUrl), getProof(uid, date), setGameBest(n), leave(),
-//             account() -> {google, email} | null, useGoogle({ confirmSwitch }) }
+//             account() -> {google, email} | null, useGoogle({ hasSpot, confirmSwitch }) }
 
 const FB_VERSION = "11.0.2";
 
@@ -105,10 +105,10 @@ async function createFirebaseStore(fbConfig, challengeId) {
   // so opening the link in Chrome after joining in Samsung Internet looks like a brand-new player.
   // Linking keeps the same uid (so all your steps stay put); signing in elsewhere returns that uid.
   const google = () => { const p = new authMod.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); return p; };
-  async function useGoogle({ confirmSwitch } = {}) {
+  // NB: no awaits before the popup opens — Safari blocks popups that don't open straight from a tap.
+  async function useGoogle({ hasSpot, confirmSwitch } = {}) {
     const cur = auth.currentUser;
     if (!cur.isAnonymous) return { result: "already" };
-    const hasSpot = (await fs.getDoc(me)).exists();
     if (!hasSpot) {                       // nothing to keep here: just become the Google user
       await authMod.signInWithPopup(auth, google());
       return { result: "switched" };
