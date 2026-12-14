@@ -1,5 +1,5 @@
 // Service worker: offline app shell + "share a screenshot to Sadie" (Android share target).
-const VERSION = "sadie-v11";
+const VERSION = "sadie-v12";
 const SHELL = [
   "./", "./index.html", "./css/style.css", "./manifest.webmanifest",
   "./js/app.js", "./js/config.js", "./js/store.js", "./js/rules.js", "./js/sprite.js", "./js/icons.js",

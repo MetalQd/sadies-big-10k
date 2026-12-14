@@ -1,6 +1,6 @@
 // Sounds are synthesized with WebAudio — except Sadie's real meows (audio/sadie-meows.mp3).
 // Game Boy-ish chiptune (pulse waves + triangle bass + noise drums), crunchy noms,
-// a cucumber EEK, and the croaky meow of a very old cat.
+// and a cucumber EEK.
 
 let ctx = null, master = null, musicBus = null, sfxBus = null, noiseBuf = null;
 let muted = localStorage.getItem("sadie.sound") === "off";
@@ -167,13 +167,15 @@ const MEOWS = [
   [7.68, 8.27, 0.107], [9.60, 10.28, 0.107], [12.10, 13.27, 0.063], [14.70, 15.55, 0.083],
 ];
 let meowBuf = null, meowLoading = null, lastMeow = -1;
+// Download the file straight away (no audio context needed); decode once sound is unlocked.
+let meowBytes = fetch(new URL("../audio/sadie-meows.mp3", import.meta.url)).then((r) => r.arrayBuffer()).catch(() => null);
 function loadMeows() {
   if (meowBuf || meowLoading || !ctx) return meowLoading;
-  meowLoading = fetch(new URL("../audio/sadie-meows.mp3", import.meta.url))
-    .then((r) => r.arrayBuffer())
-    .then((a) => new Promise((ok, no) => ctx.decodeAudioData(a, ok, no)))
+  meowLoading = meowBytes
+    .then((a) => a || fetch(new URL("../audio/sadie-meows.mp3", import.meta.url)).then((r) => r.arrayBuffer()))
+    .then((a) => new Promise((ok, no) => ctx.decodeAudioData(a.slice(0), ok, no)))
     .then((b) => (meowBuf = b))
-    .catch(() => { meowLoading = null; });
+    .catch(() => { meowLoading = null; meowBytes = Promise.resolve(null); });
   return meowLoading;
 }
 
@@ -193,68 +195,13 @@ function realMeow() {
   src.start(t, start, dur);
 }
 
-/** A meow from Sadie herself (falls back to the synth old-cat meow until the file has loaded). */
+/** A meow from Sadie herself. Only ever her real voice: if it's still loading, she meows as soon
+ *  as it's ready (or skips this one if that takes too long). */
 export function meow() {
   if (!ac()) return;
   if (meowBuf) return realMeow();
-  loadMeows();
-  synthMeow();
-}
-
-/** The meow of a very old, very dramatic cat: "mrrrrrOWWWwww" — creaky, wobbly, low. */
-function synthMeow() {
-  const t = ctx.currentTime + 0.02;
-  const dur = 0.95 + Math.random() * 0.35;
-  const p = 0.9 + Math.random() * 0.15; // each meow a bit different
-
-  const osc = ctx.createOscillator();
-  osc.type = "sawtooth";
-  osc.frequency.setValueAtTime(300 * p, t);
-  osc.frequency.linearRampToValueAtTime(330 * p, t + 0.12);         // mrr
-  osc.frequency.linearRampToValueAtTime(460 * p, t + dur * 0.42);   // OW
-  osc.frequency.linearRampToValueAtTime(410 * p, t + dur * 0.7);
-  osc.frequency.exponentialRampToValueAtTime(250 * p, t + dur);     // wwww (trailing off)
-
-  // old-cat wobble
-  const vib = ctx.createOscillator(), vibAmt = ctx.createGain();
-  vib.frequency.value = 6.5; vibAmt.gain.value = 16;
-  vib.connect(vibAmt).connect(osc.frequency);
-
-  // creaky vocal fry: chop the voice ~35 times a second
-  const fry = ctx.createOscillator(), fryAmt = ctx.createGain(), voice = ctx.createGain();
-  fry.type = "square"; fry.frequency.value = 34; fryAmt.gain.value = 0.32; voice.gain.value = 0.62;
-  fry.connect(fryAmt).connect(voice.gain);
-  osc.connect(voice);
-
-  // mouth shape: formants open on "OW", close on "ww"
-  const out = ctx.createGain();
-  const formant = (f0, f1, f2, q, gain) => {
-    const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = q;
-    f.frequency.setValueAtTime(f0, t);
-    f.frequency.linearRampToValueAtTime(f1, t + dur * 0.42);
-    f.frequency.linearRampToValueAtTime(f2, t + dur);
-    const g = ctx.createGain(); g.gain.value = gain;
-    voice.connect(f).connect(g).connect(out);
-  };
-  formant(450, 950, 550, 5, 2.4);
-  formant(1100, 1600, 900, 7, 1.6);
-  formant(2600, 2900, 2400, 9, 0.5);
-
-  // breathy rasp
-  const br = ctx.createBufferSource(); br.buffer = noiseBuf;
-  const bf = ctx.createBiquadFilter(); bf.type = "bandpass"; bf.frequency.value = 1800; bf.Q.value = 0.8;
-  const bg = ctx.createGain(); bg.gain.value = 0.07;
-  br.connect(bf).connect(bg).connect(out);
-
-  const env = ctx.createGain();
-  env.gain.setValueAtTime(0.0001, t);
-  env.gain.exponentialRampToValueAtTime(0.5, t + 0.1);
-  env.gain.linearRampToValueAtTime(0.85, t + dur * 0.42);
-  env.gain.linearRampToValueAtTime(0.55, t + dur * 0.75);
-  env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  out.connect(env).connect(sfxBus);
-
-  [osc, vib, fry, br].forEach((n) => { n.start(t); n.stop(t + dur + 0.05); });
+  const asked = performance.now();
+  loadMeows()?.then(() => { if (meowBuf && performance.now() - asked < 1500) realMeow(); });
 }
 
 // ───────────── intro soundtrack: "Sadie's Theme" ─────────────
