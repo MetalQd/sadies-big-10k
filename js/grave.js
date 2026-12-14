@@ -11,22 +11,25 @@ const STONE = { x: 98, y: 34, w: 54, h: 64 };
 
 // ---------- Sadie, side view, facing right (22x12) ----------
 const BODY = [
-  "..D............D...D..",
-  "..D............DDBDD..",
-  "..B...........BBBBBBB.",
-  "..B...........BBBBEPB.",
-  "...B..........BKBBBBBN",
-  "...B.........BBBBBBBB.",
-  "....BBBBBBBBBBBCCCCBB.",
-  "....BBBBBBBBBBBBCYCB..",
-  "....BBBBBBBBBBBBBYB...",
-  "....BBBBBBBBBBBBBB....",
+  "...............D....D...",
+  "..D...........DID..DID..",
+  "..D...........BBBBBBBBB.",
+  "..B..........BBBBBBBBBB.",
+  "..B..........BBBBWPEBBB.",
+  "...B.........BBBBEPEBBBN",
+  "...B.........BBBBKKBBBB.",
+  "....BBBBBBBBBBBBBBBBBBB.",
+  "....BBBBBBBBBBBBCCCCCC..",
+  "....BBBBBBBBBBBBBBYYBB..",
+  "....BBBBBBBBBBBBBBBBB...",
+  "....BBBBBBBBBBBBBBBB....",
 ];
-const LEGS_A = ["....BB.BB....BB.BB....", "....DD.DD....DD.DD...."];
-const LEGS_B = [".....BB.BB.BB.BB......", ".....DD.DD.DD.DD......"];
-const SMUG = BODY.map((r, i) => (i === 3 ? r.replace("EP", "DD") : r)); // eyes shut, very pleased with herself
+const LEGS_A = ["....BB.BB.......BB.BB...", "....DD.DD.......DD.DD..."];
+const LEGS_B = [".....BB.BB....BB.BB.....", ".....DD.DD....DD.DD....."];
+// eyes shut into a happy "^", very pleased with herself
+const SMUG = BODY.map((r, i) => (i === 4 ? r.replace("WPE", "BDB") : i === 5 ? r.replace("EPE", "DBD") : r));
 const K = 2;                        // Sadie is drawn at 2x so she holds her own next to the stone
-const SPR_W = 22 * K, SPR_H = 12 * K;
+const SPR_W = 24 * K, SPR_H = 14 * K;
 
 // ---------- leaderboard icon ----------
 const ICON = [
@@ -203,7 +206,7 @@ export function playGrave(canvas, { name, steps, onDone }) {
     if (t >= T.mrow && t < T.leave + 0.6) bubble("MROW~", Math.max(2, x - 4), y - 12);
 
     // the stream
-    const ox = STOP_X + 18 * K, oy = y + 7 * K;
+    const ox = STOP_X + 20 * K, oy = y + 9 * K;
     if (t >= T.sprayOn && t < T.sprayOff) {
       for (spawn += dt * 180; spawn >= 1; spawn--) drops.push({ x: ox, y: oy, vx: 62 + Math.random() * 10, vy: -42 - Math.random() * 10 });
       wet = Math.min(1, wet + dt * 0.45);
