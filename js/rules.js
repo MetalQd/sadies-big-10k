@@ -38,6 +38,8 @@ export function registrationOpen(cfg, now = new Date()) {
 
 /** For one player: { out: false } or { out: true, day, dayNum, steps } */
 export function playerStatus(cfg, player, now = new Date()) {
+  // knocked out by the referee (config.knockedOut): out no matter what
+  if (cfg.knockedOut?.[player.id]) return { out: true, knocked: true, day: null, dayNum: 0, steps: 0 };
   const last = lastClosedDay(cfg, now);
   if (!last) return { out: false };
   for (let k = cfg.startDate; k <= last; k = addDays(k, 1)) {
@@ -63,8 +65,9 @@ export function gameSummary(cfg, players, now = new Date()) {
   if (last && entrants.length >= 2) {
     if (alive.length === 1) champions = alive;
     else if (alive.length === 0) {
-      const lastOut = entrants.map((p) => statuses.get(p.id).day).sort().at(-1);
-      const finalists = entrants.filter((p) => statuses.get(p.id).day === lastOut);
+      // referee knock-outs (no day) can never be finalists
+      const lastOut = entrants.map((p) => statuses.get(p.id).day).filter(Boolean).sort().at(-1);
+      const finalists = lastOut ? entrants.filter((p) => statuses.get(p.id).day === lastOut) : [];
       const top = Math.max(...finalists.map((p) => p.days?.[lastOut] || 0));
       champions = finalists.filter((p) => (p.days?.[lastOut] || 0) === top);
     }

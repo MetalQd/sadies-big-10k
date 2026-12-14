@@ -139,6 +139,10 @@ function sadieLine() {
 function statusBanner(me, g) {
   const today = TODAY();
   const close = R.closeTime(today, CONFIG.graceHour);
+  if (me && (g.statuses.get(me.id) || R.playerStatus(CONFIG, me, NOW())).knocked) {
+    return `<div class="status px"><div class="big">R.I.P. 🪦</div><span class="pill out">OUT</span>
+      <div class="sub">The referee has ruled: you're out. Check your grave on the Squad tab. You can still log for fun &amp; cheer everyone on. Pot: <b>${money(g.pot)}</b></div></div>`;
+  }
   if (!g.started) {
     const d = R.daysBetween(today, CONFIG.startDate);
     return `<div class="status px">
@@ -396,7 +400,8 @@ function renderSquad() {
   const players = g.entrants.map((p) => {
     const st = g.statuses.get(p.id);
     const champ = g.champions.includes(p);
-    return { ...p, _st: st, _out: g.started && st.out, _champ: champ, _dead: g.started && st.out && !champ };
+    const out = (g.started && st.out) || !!st.knocked; // referee knock-outs count even before day 1
+    return { ...p, _st: st, _out: out, _champ: champ, _dead: out && !champ };
   });
   const totalFrom = g.started ? CONFIG.startDate : null;
   const val = {
@@ -416,7 +421,7 @@ function renderSquad() {
   const rows = players.map((p, i) => {
     const v = val(p);
     const medal = ["🥇", "🥈", "🥉"][i] || i + 1;
-    const tag = !g.started ? "" : p._champ ? '<span class="tag champ">WINNER</span>' : p._out ? `<span class="tag out">OUT D${p._st.dayNum}</span>` : '<span class="tag alive">ALIVE</span>';
+    const tag = p._st.knocked ? '<span class="tag out">OUT</span>' : !g.started ? "" : p._champ ? '<span class="tag champ">WINNER</span>' : p._out ? `<span class="tag out">OUT D${p._st.dayNum}</span>` : '<span class="tag alive">ALIVE</span>';
     const meta = S.board === "arcade" ? "🐟 best snack score" :
       S.board === "total" ? `🔥 ${R.currentStreak(p, GOAL, today)} day streak` :
       `${p.proof?.[today] ? "📸 " : ""}${stepsOf(p, today) >= GOAL ? "safe today ✓" : `${fmt(GOAL - stepsOf(p, today))} to go`}`;
@@ -472,7 +477,7 @@ function playerModal(p) {
   }
   const st = p._st || R.playerStatus(CONFIG, p, NOW());
   const m = modal(`<div class="row">${avatar(p, 56)}<div><div class="pixel" style="font-size:12px">${esc(p.name)}</div>
-      <div class="small muted">${today < CONFIG.startDate ? "Ready to walk" : st.out ? `Knocked out day ${st.dayNum} (${fmt(st.steps)} steps)` : "Still standing 💖"}</div></div></div>
+      <div class="small muted">${st.knocked ? "Knocked out by the referee 🪦" : today < CONFIG.startDate ? "Ready to walk" : st.out ? `Knocked out day ${st.dayNum} (${fmt(st.steps)} steps)` : "Still standing 💖"}</div></div></div>
     <div class="row wrap small" style="margin:12px 0">
       <span>🔥 streak <b>${R.currentStreak(p, GOAL, today)}</b></span>
       <span>🏅 best <b>${R.bestStreak(p, GOAL)}</b></span>
@@ -488,10 +493,12 @@ function playerModal(p) {
 function graveModal(p) {
   const st = p._st || R.playerStatus(CONFIG, p, NOW());
   // final total: day 1 up to and including the day they went out
-  const total = Object.entries(p.days || {}).reduce((s, [k, v]) => (k >= CONFIG.startDate && k <= st.day ? s + (v || 0) : s), 0);
+  const total = st.knocked
+    ? R.totalSteps(p) // knocked out by the referee: every step they ever logged
+    : Object.entries(p.days || {}).reduce((s, [k, v]) => (k >= CONFIG.startDate && k <= st.day ? s + (v || 0) : s), 0);
   const m = modal(`<h2 class="h2" style="margin-top:0">🪦 HERE LIES ${esc(p.name)}</h2>
     <div class="grave-wrap"><canvas class="grave-canvas" aria-label="${esc(p.name)}'s gravestone: ${fmt(total)} steps. Sadie poops on it, naps on top, and says you got lugged."></canvas></div>
-    <p class="small muted center" style="margin:8px 0 0">Missed 10K on day ${st.dayNum} with ${fmt(st.steps)} steps. Sadie has thoughts.</p>
+    <p class="small muted center" style="margin:8px 0 0">${st.knocked ? "Knocked out by the referee." : `Missed 10K on day ${st.dayNum} with ${fmt(st.steps)} steps.`} Sadie has thoughts.</p>
     <div class="row" style="justify-content:center;margin-top:10px">
       <button class="btn" data-act="again">▶ AGAIN</button>
       <button class="btn btn-sky" data-act="stats">📊 THEIR STATS</button>

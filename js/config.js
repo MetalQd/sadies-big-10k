@@ -37,6 +37,13 @@ export const CONFIG = {
     "She is the official referee. Her rulings are final. 🐾",
   ],
 
+  // ── Referee's decisions ────────────────────────────────────────
+  // Players Sadie has knocked out by hand (player id → note). They show as OUT with a
+  // gravestone straight away, even before day 1, and can't win the pot.
+  knockedOut: {
+    "wF5VayMI8fRHFehg6ngZGEPJhFY2": "Ja: asked to be killed (15 Dec 2026)",
+  },
+
   // ── Shared online leaderboard ──────────────────────────────────
   // Paste your Firebase web config here (see README.md). Leave null for demo mode,
   // where data only lives on this one device.
