@@ -37,6 +37,9 @@ export const CONFIG = {
     "She is the official referee. Her rulings are final. 🐾",
   ],
 
+  // From day 1, steps only count when logged with a screenshot (there's $ on the line).
+  proofRequired: true,
+
   // ── Referee's decisions ────────────────────────────────────────
   // Players Sadie has knocked out by hand (player id → note). They show as OUT with a
   // gravestone straight away, even before day 1, and can't win the pot.

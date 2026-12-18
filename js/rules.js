@@ -36,7 +36,16 @@ export function registrationOpen(cfg, now = new Date()) {
   return now < closeTime(cfg.startDate, cfg.graceHour);
 }
 
-/** For one player: { out: false } or { out: true, day, dayNum, steps } */
+/** Challenge days (day 1 on) only count with a screenshot, unless config says proofRequired: false. */
+export function needsProof(cfg, key) { return cfg.proofRequired !== false && key >= cfg.startDate; }
+
+/** Steps that count for a day: a challenge day with no screenshot counts as 0. */
+export function countedSteps(cfg, player, key) {
+  const n = player.days?.[key] || 0;
+  return needsProof(cfg, key) && !player.proof?.[key] ? 0 : n;
+}
+
+/** For one player: { out: false } or { out: true, day, dayNum, steps, noProof } */
 export function playerStatus(cfg, player, now = new Date()) {
   // knocked out by the referee (config.knockedOut): out no matter what
   if (cfg.knockedOut?.[player.id]) return { out: true, knocked: true, day: null, dayNum: 0, steps: 0 };
@@ -44,7 +53,7 @@ export function playerStatus(cfg, player, now = new Date()) {
   if (!last) return { out: false };
   for (let k = cfg.startDate; k <= last; k = addDays(k, 1)) {
     const steps = player.days?.[k] || 0;
-    if (steps < cfg.goal) return { out: true, day: k, dayNum: dayNumber(cfg, k), steps };
+    if (countedSteps(cfg, player, k) < cfg.goal) return { out: true, day: k, dayNum: dayNumber(cfg, k), steps, noProof: steps >= cfg.goal };
   }
   return { out: false };
 }
@@ -68,8 +77,8 @@ export function gameSummary(cfg, players, now = new Date()) {
       // referee knock-outs (no day) can never be finalists
       const lastOut = entrants.map((p) => statuses.get(p.id).day).filter(Boolean).sort().at(-1);
       const finalists = lastOut ? entrants.filter((p) => statuses.get(p.id).day === lastOut) : [];
-      const top = Math.max(...finalists.map((p) => p.days?.[lastOut] || 0));
-      champions = finalists.filter((p) => (p.days?.[lastOut] || 0) === top);
+      const top = Math.max(...finalists.map((p) => countedSteps(cfg, p, lastOut)));
+      champions = finalists.filter((p) => countedSteps(cfg, p, lastOut) === top);
     }
   }
   return { entrants, alive, statuses, pot, started, lastClosed: last, champions, over: champions.length > 0 };

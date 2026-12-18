@@ -27,7 +27,7 @@ const challengeId = (params.get("c") || CONFIG.challengeId).toLowerCase().replac
 
 const COLORS = ["#ff8fb8", "#ff9f6b", "#f2c94c", "#7ccf9a", "#6fc3e8", "#9b8cff", "#d68fd6", "#8a5a44"];
 const S = {
-  store: null, uid: null, players: [], viewDate: TODAY(), board: "survival", tab: "today",
+  store: null, uid: null, players: [], viewDate: TODAY(), board: "total", tab: "today",
   sadie: null, stage: null, game: null, todayDirty: false,
   demoFriends: localStorage.getItem("sadie.demoFriends") !== "0",
 };
@@ -163,7 +163,7 @@ function statusBanner(me, g) {
   const st = g.statuses.get(me.id) || R.playerStatus(CONFIG, me, NOW());
   if (st.out) {
     return `<div class="status px"><div class="big">NAP TIME 💤</div><span class="pill out">OUT</span>
-      <div class="sub">You were knocked out on day ${st.dayNum} with ${fmt(st.steps)} steps. You can still log for fun &amp; cheer on the ${g.alive.length} survivors. Pot: <b>${money(g.pot)}</b></div></div>`;
+      <div class="sub">You were knocked out on day ${st.dayNum} with ${fmt(st.steps)} steps${st.noProof ? " (no screenshot, so it didn't count)" : ""}. You can still log for fun &amp; cheer on the ${g.alive.length} survivors. Pot: <b>${money(g.pot)}</b></div></div>`;
   }
   const y = R.addDays(today, -1);
   const yOpen = R.dayNumber(CONFIG, y) >= 1 && R.isOpen(CONFIG, y, NOW()) && stepsOf(me, y) < GOAL;
@@ -222,6 +222,14 @@ function renderToday() {
     controls = R.registrationOpen(CONFIG, NOW()) || S.store.mode === "demo"
       ? `<button class="btn btn-pink btn-block btn-big" data-act="join" style="margin-top:16px">JOIN THE CHALLENGE ▶</button>`
       : `<div class="locked">Sign-ups closed on day 1. You're spectating 👀</div>`;
+  } else if (open && R.needsProof(CONFIG, k)) {
+    // money on the line: challenge days can only be logged with a screenshot
+    const due = R.closeTime(k, CONFIG.graceHour).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
+    controls = `
+      <button class="btn btn-pink btn-block btn-big" data-act="shot" style="margin-top:16px">📸 LOG WITH SCREENSHOT</button>
+      <div class="center muted small" style="margin-top:8px">${n && me.proof?.[k] ? "📸 Screenshot proof saved ✓ Upload a new one to change it."
+        : n ? `⚠️ <b>No screenshot yet, so this day won't count.</b> Upload one before ${esc(due)}.`
+        : `Screenshot your health app and upload it. With money on the line, steps only count with a screenshot. Due by ${esc(due)}.`}</div>`;
   } else if (open) {
     controls = `
       <div class="log-row">
@@ -238,7 +246,7 @@ function renderToday() {
       <button class="btn btn-sky btn-block" data-act="shot" style="margin-top:8px">📸 READ FROM SCREENSHOT</button>
       <div class="center muted small" style="margin-top:8px">${n ? (me.proof?.[k] ? "📸 Screenshot proof saved" : "✍️ Typed in — a screenshot adds proof") : `Due by ${R.closeTime(k, CONFIG.graceHour).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}`}</div>`;
   } else {
-    controls = `<div class="locked">🔒 This day is closed. Final count: <b>${fmt(n)}</b>${me.proof?.[k] ? " 📸" : ""}</div>`;
+    controls = `<div class="locked">🔒 This day is closed. Final count: <b>${fmt(n)}</b>${me.proof?.[k] ? " 📸" : R.needsProof(CONFIG, k) && n ? " (no screenshot, so it didn't count)" : ""}</div>`;
   }
 
   // 7-day chart
@@ -309,6 +317,7 @@ async function logSteps(date, n, proofImg = null) {
   n = Math.max(0, Math.min(150000, Math.round(n)));
   $("#stepInput")?.classList.remove("dirty");
   if (!R.isOpen(CONFIG, date, NOW())) return toast("That day is closed 🔒");
+  if (R.needsProof(CONFIG, date) && !proofImg) return toast("Challenge days need a screenshot 📸");
   const before = stepsOf(me, date);
   me.days = { ...(me.days || {}), [date]: n };
   me.proof = { ...(me.proof || {}), [date]: !!proofImg };
@@ -380,6 +389,7 @@ async function handleShot(file) {
     const v = parseInt($("#ocrVal").value, 10);
     if (isNaN(v)) return toast("Enter your steps first 🐾");
     const img = await thumbnail(file).catch(() => null);
+    if (!img && R.needsProof(CONFIG, date)) return toast("Couldn't read that image 😿 Try another screenshot");
     close();
     S.viewDate = date;
     logSteps(date, v, img || null);
@@ -448,7 +458,7 @@ function renderSquad() {
       </div>
     </div>
     <div class="seg" role="tablist">
-      ${[["survival", "SURVIVAL"], ["today", "TODAY"], ["total", "TOTAL"], ["arcade", "ARCADE"]].map(([k, l]) => `<button class="${S.board === k ? "active" : ""}" data-board="${k}">${l}</button>`).join("")}
+      ${[["total", "TOTAL"], ["survival", "SURVIVAL"], ["today", "TODAY"], ["arcade", "ARCADE"]].map(([k, l]) => `<button class="${S.board === k ? "active" : ""}" data-board="${k}">${l}</button>`).join("")}
     </div>
     <div class="card px" style="padding:6px 10px">
       ${rows ? `<ul class="board">${rows}</ul>` : `<p class="center muted">No one here yet. Invite your friends! 💌</p>`}
@@ -498,7 +508,7 @@ function graveModal(p) {
     : Object.entries(p.days || {}).reduce((s, [k, v]) => (k >= CONFIG.startDate && k <= st.day ? s + (v || 0) : s), 0);
   const m = modal(`<h2 class="h2" style="margin-top:0">🪦 HERE LIES ${esc(p.name)}</h2>
     <div class="grave-wrap"><canvas class="grave-canvas" aria-label="${esc(p.name)}'s gravestone: ${fmt(total)} steps. Sadie poops on it, naps on top, and says you got lugged."></canvas></div>
-    <p class="small muted center" style="margin:8px 0 0">${st.knocked ? "Knocked out by the referee." : `Missed 10K on day ${st.dayNum} with ${fmt(st.steps)} steps.`} Sadie has thoughts.</p>
+    <p class="small muted center" style="margin:8px 0 0">${st.knocked ? "Knocked out by the referee." : st.noProof ? `No screenshot on day ${st.dayNum}, so it didn't count.` : `Missed 10K on day ${st.dayNum} with ${fmt(st.steps)} steps.`} Sadie has thoughts.</p>
     <div class="row" style="justify-content:center;margin-top:10px">
       <button class="btn" data-act="again">▶ AGAIN</button>
       <button class="btn btn-sky" data-act="stats">📊 THEIR STATS</button>
@@ -532,7 +542,7 @@ function rulesModal() {
       <li><b>Last one standing wins the whole pot.</b></li>
       <li>If everyone left gets knocked out on the same day, whoever walked the most that day wins. Exact tie = split.</li>
       <li>Sign-ups close once day 1 is locked.</li>
-      <li>Screenshot proof (📸) is strongly encouraged — anyone can tap it to check.</li>
+      <li><b>Screenshots are required.</b> From day 1, steps only count if you log them with a screenshot of your health app 📸. No screenshot = the day doesn't count. Anyone can tap 📸 to check.</li>
     </ol>
     <p class="small muted">The app tracks the pot but doesn't hold any money — collect &amp; pay out between yourselves. Sadie's rulings are final. 🐾</p>`);
 }
@@ -673,10 +683,10 @@ function renderMe() {
         <li>Sadie reads the number → tap <b>Save</b>. Done, with proof!</li></ol></details>
       <details><summary>🍎 IPHONE (APPLE HEALTH)</summary><ol class="steps-list small">
         <li>Screenshot the Health app's Steps page</li>
-        <li>In Sadie's Big 10K, tap <b>📸 READ FROM SCREENSHOT</b> and pick it</li></ol></details>
+        <li>In Sadie's Big 10K, tap the <b>📸 screenshot</b> button on the Today tab and pick it</li></ol></details>
       <details><summary>🟩 GOOGLE FIT / FITBIT / ANYTHING</summary><ol class="steps-list small">
-        <li>Screenshot it and share it to the app (Android) or use <b>📸 READ FROM SCREENSHOT</b></li>
-        <li>Or just type the number in — honour system!</li></ol></details>
+        <li>Screenshot it and share it to the app (Android) or use the <b>📸 screenshot</b> button on the Today tab</li>
+        <li>From day 1 a screenshot is required: typed numbers only work for practice days</li></ol></details>
     </div>
     <div class="card px">
       <h2>🎮 THE GAME</h2>
