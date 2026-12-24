@@ -72,8 +72,7 @@ const allPlayers = () => [...S.players.filter((p) => p.name), ...demoPlayers()];
 const getMe = () => S.players.find((p) => p.id === S.uid && p.name) || null;
 const stepsOf = (p, k) => p?.days?.[k] || 0;
 const signupsOpen = () => R.registrationOpen(CONFIG, NOW());
-const closesAt = () => R.closeTime(CONFIG.startDate, CONFIG.graceHour);
-const closesText = () => `${closesAt().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}, ${CONFIG.graceHour === 12 ? "12 noon" : closesAt().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+const closesText = () => R.signupsCloseText(CONFIG);
 // once the challenge is on, streaks & badges start from day 1 (practice days don't count)
 const countFrom = () => (TODAY() >= CONFIG.startDate ? CONFIG.startDate : null);
 const summary = () => R.gameSummary(CONFIG, allPlayers(), NOW());
@@ -151,8 +150,8 @@ function statusBanner(me, g) {
   if (!g.started) {
     const d = R.daysBetween(today, CONFIG.startDate);
     return `<div class="status px">
-      <div class="big">${d === 1 ? "STARTS TOMORROW" : `STARTS IN ${d} DAYS`}</div><span class="pill wait">SIGN-UPS OPEN</span>
-      <div class="sub">Day 1 is <b>${esc(prettyDate(CONFIG.startDate))}</b>.${S.synced || g.entrants.length ? ` Pot so far: <b>${money(g.pot)}</b> (${g.entrants.length} ${g.entrants.length === 1 ? "player" : "players"}).` : ""}<br><span class="muted small">Practice logging now — practice days don't count.<br>Sign-ups close <b>${esc(closesText())}</b>.</span></div>
+      <div class="big">${d === 1 ? "STARTS TOMORROW" : `STARTS IN ${d} DAYS`}</div><span class="pill wait">${signupsOpen() ? "SIGN-UPS OPEN" : "SIGN-UPS CLOSED"}</span>
+      <div class="sub">Day 1 is <b>${esc(prettyDate(CONFIG.startDate))}</b>.${S.synced || g.entrants.length ? ` Pot so far: <b>${money(g.pot)}</b> (${g.entrants.length} ${g.entrants.length === 1 ? "player" : "players"}).` : ""}<br><span class="muted small">Practice logging now — practice days don't count.<br>Sign-ups ${signupsOpen() ? "close" : "closed"} <b>${esc(closesText())}</b>.</span></div>
     </div>`;
   }
   if (g.over) {
@@ -552,7 +551,7 @@ function rulesModal() {
       <li><b>Last one standing wins the whole pot.</b></li>
       <li>If everyone left gets knocked out on the same day, whoever walked the most that day wins. Exact tie = split.</li>
       <li><b>One spot per person.</b> New phone? Sign in with the same Google account. Don't join again.</li>
-      <li>Sign-ups close <b>${esc(closesText())}</b>. Players can still sign in after that.</li>
+      <li>Sign-ups ${signupsOpen() ? "close" : "closed"} <b>${esc(closesText())}</b>. Players can still sign in after that.</li>
       <li><b>Screenshots are required</b>, practice days too: log your steps with a screenshot of your health app 📸. From day 1, no screenshot = the day doesn't count. Anyone can tap 📸 to check.</li>
     </ol>
     <p class="small muted">The app tracks the pot but doesn't hold any money — collect &amp; pay out between yourselves. Sade's rulings are final. 🐾</p>`);
@@ -851,7 +850,7 @@ function profileForm(editing = false) {
     const twin = (!editing || k !== R.nameKey(me.name)) && allPlayers().find((p) => p.id !== S.uid && R.nameKey(p.name) === k);
     if (twin) return editing ? toast(`There's already a ${esc(twin.name)}. Pick another name 🐾`) : nameTaken(twin, m);
     if (!editing && !$("#agree", m.el).checked) return toast("Tick the box to accept the rules 📜");
-    if (!editing && !signupsOpen()) { m.close(); return renderAll(); }
+    if (!editing && !signupsOpen()) { m.close(); toast("Sign-ups have closed 😿"); return renderAll(); }
     localStorage.setItem("sadie.name", name);
     go.disabled = true;
     let result;

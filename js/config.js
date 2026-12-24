@@ -9,7 +9,13 @@ export const CONFIG = {
   goal: 10000,
   buyIn: 25,
   currency: "$",
-  startDate: "2027-01-03", // YYYY-MM-DD — day 1 of the challenge. Joining closes once day 1 is over.
+  startDate: "2027-01-03", // YYYY-MM-DD — day 1 of the challenge.
+
+  // Joining closes at this exact moment, everywhere in the world: midnight at the end of
+  // Sunday 3 January in New Zealand (+13:00 = NZ summer time). Players can still sign in after it.
+  // This is separate from graceHour below, which is the deadline for logging steps.
+  signupsClose: "2027-01-04T00:00:00+13:00",
+  timeZone: "Pacific/Auckland", // the zone the closing time is shown in
 
   // You have until this hour (24h clock) the NEXT day to log a day's steps.
   // e.g. 12 → Monday's steps must be in by Tuesday 12:00 noon.

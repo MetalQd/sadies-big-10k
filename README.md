@@ -48,7 +48,8 @@ Edit [`js/config.js`](js/config.js):
 
 | Setting | What it does |
 |---|---|
-| `startDate` | Day 1 (`"2027-01-01"`). Sign-ups close when day 1 locks. |
+| `startDate` | Day 1 (`"2027-01-01"`). |
+| `signupsClose` / `timeZone` | The exact moment joining closes (`"2027-01-04T00:00:00+13:00"` = midnight NZ time) and the zone it's shown in. Signing in still works after. |
 | `goal` | Steps per day (10000) |
 | `buyIn` / `currency` | $25 → pot = buy-in × players |
 | `graceHour` | Hour the *next* day a day locks (12 = noon). Gives people time to log last night's steps. |

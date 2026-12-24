@@ -31,9 +31,18 @@ export function isOpen(cfg, key, now = new Date()) {
   return now < closeTime(key, cfg.graceHour) && key <= dateKey(now);
 }
 
-/** Registration is open until day 1's logging window closes. */
+/** Joining is open until cfg.signupsClose: one exact moment, whatever time zone the phone is in. */
 export function registrationOpen(cfg, now = new Date()) {
-  return now < closeTime(cfg.startDate, cfg.graceHour);
+  return now < new Date(cfg.signupsClose);
+}
+
+/** That moment in words, always in the game's time zone, e.g. "midnight on Sunday 3 January (NZ time)". */
+export function signupsCloseText(cfg) {
+  const t = new Date(cfg.signupsClose), timeZone = cfg.timeZone;
+  const midnight = t.toLocaleTimeString("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" }) === "00:00";
+  // midnight belongs to the night before, so nobody reads it as the end of the 4th
+  const day = new Date(t - (midnight ? 60000 : 0)).toLocaleDateString("en-NZ", { timeZone, weekday: "long", day: "numeric", month: "long" }).replace(",", "");
+  return `${midnight ? "midnight" : t.toLocaleTimeString("en-NZ", { timeZone, hour: "numeric", minute: "2-digit" })} on ${day} (NZ time)`;
 }
 
 /** Challenge days (day 1 on) only count with a screenshot, unless config says proofRequired: false. */

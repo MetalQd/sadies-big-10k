@@ -110,6 +110,19 @@ export function mergeSpots(keep, add) {
   return out;
 }
 
+// The combined spot as a series of saves, each adding at most 8 new days (the most the database
+// rules check in one save). The last one is the complete spot.
+export function mergeSteps(theirs, merged) {
+  const added = Object.keys(merged.days || {}).filter((d) => !(d in (theirs?.days || {}))).sort();
+  const parts = [];
+  for (let n = 8; n < added.length; n += 8) {
+    const days = { ...merged.days };
+    for (const d of added.slice(n)) delete days[d];
+    parts.push({ ...merged, days });
+  }
+  return [...parts, merged];
+}
+
 async function createFirebaseStore(fbConfig, challengeId) {
   const base = `https://www.gstatic.com/firebasejs/${FB_VERSION}`;
   const [{ initializeApp }, authMod, fs] = await Promise.all([
@@ -167,11 +180,12 @@ async function createFirebaseStore(fbConfig, challengeId) {
       catch (e) { await fs.setDoc(me, mine); throw e; }   // couldn't switch: put this spot back
       const theirRef = fs.doc(players, newUser.uid);
       const theirs = (await fs.getDoc(theirRef)).data();
-      await fs.setDoc(theirRef, mergeSpots(theirs, mine));
+      // Screenshots go first: the database refuses a challenge day whose screenshot isn't there yet.
       for (const p of myProofs) {
         const ref = fs.doc(proofs, `${newUser.uid}_${p.date}`);
         if (!(await fs.getDoc(ref)).exists()) await fs.setDoc(ref, { ...p, uid: newUser.uid });
       }
+      for (const part of mergeSteps(theirs, mergeSpots(theirs, mine))) await fs.setDoc(theirRef, part);
       return { result: "switched" };
     }
   }

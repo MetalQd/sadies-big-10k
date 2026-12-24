@@ -9,8 +9,6 @@ const at = (s) => new Date(s);
 
 // before start
 assert.equal(R.lastClosedDay(cfg, at("2026-12-31T20:00")), null);
-assert.equal(R.registrationOpen(cfg, at("2027-01-02T11:59")), true);
-assert.equal(R.registrationOpen(cfg, at("2027-01-02T12:00")), false);
 // grace period: Jan 1 closes Jan 2 at noon
 assert.equal(R.lastClosedDay(cfg, at("2027-01-02T11:00")), null);
 assert.equal(R.lastClosedDay(cfg, at("2027-01-02T12:00")), "2027-01-01");
@@ -67,3 +65,21 @@ const strict = { ...cfg, proofRequired: true };
 assert.equal(R.playerStatus(strict, { id: "x", days: { "2027-01-01": 12000 } }, at("2027-01-02T13:00")).noProof, true);
 assert.equal(R.playerStatus(strict, { id: "x", days: { "2027-01-01": 12000 }, proof: { "2027-01-01": true } }, at("2027-01-02T13:00")).out, false);
 console.log("streak, name & screenshot rules OK");
+
+// sign-ups close at midnight NZ time (the real config), whatever zone this runs in; day 1's log deadline doesn't move
+const { CONFIG } = await import(pathToFileURL(resolve("js/config.js")).href);
+assert.equal(R.registrationOpen(CONFIG, at("2027-01-03T23:59:59+13:00")), true);
+assert.equal(R.registrationOpen(CONFIG, at("2027-01-04T00:00:00+13:00")), false);
+assert.equal(R.registrationOpen(CONFIG, at("2027-01-04T00:01:00+13:00")), false);
+assert.equal(R.signupsCloseText(CONFIG), "midnight on Sunday 3 January (NZ time)");
+assert.equal(R.isOpen(CONFIG, "2027-01-03", at("2027-01-04T11:59")), true);
+assert.equal(R.isOpen(CONFIG, "2027-01-03", at("2027-01-04T12:00")), false);
+// combining spots: at most 8 new days per save, ending with everything
+const { mergeSteps } = await import(pathToFileURL(resolve("js/store.js")).href);
+const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [R.addDays("2027-01-03", i), 10000 + i]));
+const saves = mergeSteps({ days: { "2027-01-03": 1 } }, { name: "x", days: many });
+let seen = 1;
+for (const s of saves) { const n = Object.keys(s.days).length; assert.ok(n - seen <= 8 && n > seen); seen = n; }
+assert.deepEqual(saves.at(-1).days, many);
+assert.equal(mergeSteps(undefined, { days: {} }).length, 1);
+console.log("sign-up cutoff & combining OK");
