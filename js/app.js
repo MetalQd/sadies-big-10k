@@ -27,7 +27,12 @@ const challengeId = (params.get("c") || CONFIG.challengeId).toLowerCase().replac
 
 const COLORS = ["#ff8fb8", "#ff9f6b", "#f2c94c", "#7ccf9a", "#6fc3e8", "#9b8cff", "#d68fd6", "#8a5a44"];
 const S = {
-  store: null, uid: null, players: [], synced: false, removed: false, slow: false, viewDate: TODAY(), board: "total", tab: "today",
+  store: null, uid: null, all: [], synced: false,
+  // who's in the game right now: worked out fresh each time, so the day 1 reset lands on the dot
+  get players() { return this.all.filter((p) => !R.isRemoved(CONFIG, p.id, NOW()) && !R.isCleared(CONFIG, p, NOW())); },
+  get removed() { return R.isRemoved(CONFIG, this.uid, NOW()); },
+  get cleared() { return this.all.some((p) => p.id === this.uid && R.isCleared(CONFIG, p, NOW())); },
+  slow: false, viewDate: TODAY(), board: "total", tab: "today",
   sadie: null, stage: null, game: null, todayDirty: false,
   demoFriends: localStorage.getItem("sadie.demoFriends") !== "0",
 };
@@ -151,7 +156,7 @@ function statusBanner(me, g) {
     const d = R.daysBetween(today, CONFIG.startDate);
     return `<div class="status px">
       <div class="big">${d === 1 ? "STARTS TOMORROW" : `STARTS IN ${d} DAYS`}</div><span class="pill wait">${signupsOpen() ? "SIGN-UPS OPEN" : "SIGN-UPS CLOSED"}</span>
-      <div class="sub">Day 1 is <b>${esc(prettyDate(CONFIG.startDate))}</b>.${S.synced || g.entrants.length ? ` Pot so far: <b>${money(g.pot)}</b> (${g.entrants.length} ${g.entrants.length === 1 ? "player" : "players"}).` : ""}<br><span class="muted small">Practice logging now — practice days don't count.<br>Sign-ups ${signupsOpen() ? "close" : "closed"} <b>${esc(closesText())}</b>.</span></div>
+      <div class="sub">Day 1 is <b>${esc(prettyDate(CONFIG.startDate))}</b>.${S.synced || g.entrants.length ? ` Pot so far: <b>${money(g.pot)}</b> (${g.entrants.length} ${g.entrants.length === 1 ? "player" : "players"}).` : ""}<br><span class="muted small">Practice logging now — practice days don't count.<br>Sign-ups ${signupsOpen() ? "close" : "closed"} <b>${esc(closesText())}</b>.${CONFIG.reset?.mode === "all" && NOW() < new Date(CONFIG.reset.at) ? `<br><b>Everyone starts fresh at ${esc(R.resetText(CONFIG))}</b>: join again after that, even if you're in now.` : ""}</span></div>
     </div>`;
   }
   if (g.over) {
@@ -705,9 +710,11 @@ function renderMe() {
       ${S.store.mode === "demo" ? `<p class="small muted" style="margin-bottom:4px">Demo tools:</p><button class="btn" data-demo="out">PRETEND I'M ON A NEW PHONE</button><button class="btn" data-demo="old">PRETEND I HAVE AN OLD SPOT</button>` : ""}
       ${me ? `<button class="btn btn-ghost" data-act="leave">Leave this challenge</button>` : ""}
     </div>
+    ${D ? D.resetPanel(CONFIG, challengeId, S.all, NOW()) : ""}
     <p class="center small muted">Made with 💕 for Sade · v1</p>`;
 
   wireDoor(el);
+  D?.wireReset(el, CONFIG, challengeId, toast);
   $('[data-act="google"]', el)?.addEventListener("click", googleFlow);
   $$("[data-demo]", el).forEach((b) => (b.onclick = () => { b.dataset.demo === "out" ? S.store.demoSignOut() : S.store.demoOldSpot(); location.reload(); }));
   $('[data-act="install"]', el)?.addEventListener("click", async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderMe(); });
@@ -753,6 +760,9 @@ function doorHtml() {
   const acc = S.store.account();
   if (S.removed) return `<div class="locked"><b>This spare spot was removed.</b><br>${acc.google ? `You're signed in as <b>${esc(acc.email)}</b>. ` : ""}Sign in with the Google account your main spot uses. Stuck? Message whoever invited you.</div>${inAppNote()}${GOOGLE_BTN}`;
   const open = signupsOpen();
+  if (S.cleared) return `<div class="locked"><b>Practice is over, so this spot was cleared.</b><br>${open ? `Playing for real? Join again before <b>${esc(closesText())}</b>.` : "Sign-ups have closed."}</div>${open && !acc.google ? inAppNote() + GOOGLE_BTN : ""}
+    ${open && acc.google ? `<button class="btn btn-pink btn-block btn-big" data-act="new" style="margin-top:12px">JOIN AGAIN</button><p class="small muted center" style="overflow-wrap:anywhere">Signed in as ${esc(acc.email)}</p>` : ""}
+    ${acc.google ? '<button class="btn btn-ghost btn-block" data-act="continue">Not you? Switch account</button>' : ""}`;
   if (acc.google) return `<div class="locked">No spot found for <b>${esc(acc.email)}</b>.${open ? "" : "<br>Sign-ups have closed. If you're already playing, you used a different Google account."}</div>
     <button class="btn btn-pink btn-block btn-big" data-act="continue" style="margin-top:12px">SWITCH ACCOUNT</button>
     ${open ? '<button class="btn btn-block" data-act="new" style="margin-top:6px">I\'M NEW: JOIN THE CHALLENGE</button>' : ""}`;
@@ -772,7 +782,7 @@ function wireDoor(el) {
 /** Sign in. Restarts the app as that Google account; if it has no spot, the app then asks before making one. */
 async function continueFlow() {
   try {
-    const { result } = await S.store.continueWithGoogle();   // popup opens straight from this tap
+    const { result } = await S.store.continueWithGoogle(NOW);   // popup opens straight from this tap
     if (result === "welcome-back") toast("Welcome back! 💖");
     else sessionStorage.setItem("sadie.noSpot", "1");
     setTimeout(() => location.reload(), result === "welcome-back" ? 700 : 0);
@@ -809,9 +819,9 @@ function googleError(err) {
 /** Opens the right step for someone with no spot on this phone. */
 function onboarding() {
   if (getMe() || !S.store || document.querySelector("#modalRoot .door")) return;
-  const noSpot = S.synced && !S.removed && S.store.account().google;
+  const noSpot = S.synced && !S.removed && !S.cleared && S.store.account().google;
   const m = modal(`<div class="door"><div class="center"><canvas class="logo-sprite" style="width:64px;height:64px"></canvas></div>
-    <h2 class="h2" style="justify-content:center">${noSpot ? (signupsOpen() ? "ARE YOU NEW HERE?" : "NO SPOT FOUND") : signupsOpen() ? "JOIN OR SIGN IN" : "SIGN IN"}</h2>
+    <h2 class="h2" style="justify-content:center">${noSpot ? (signupsOpen() ? "ARE YOU NEW HERE?" : "NO SPOT FOUND") : S.cleared ? "FRESH START" : signupsOpen() ? "JOIN OR SIGN IN" : "SIGN IN"}</h2>
     ${noSpot || !signupsOpen() ? "" : `<p class="center" style="margin-bottom:0">Walk <b>${fmt(GOAL)} steps every day</b> from ${esc(prettyDate(CONFIG.startDate))}. Miss a day and you're out. Last one standing wins the pot.</p>`}
     ${noSpot && signupsOpen() ? '<p class="small center">Already joined? You probably used a <b>different Google account</b>. Switch to that one so you don\'t end up with two spots.</p>' : ""}
     ${doorHtml()}
@@ -854,7 +864,7 @@ function profileForm(editing = false) {
     localStorage.setItem("sadie.name", name);
     go.disabled = true;
     let result;
-    try { editing ? await S.store.saveProfile({ name, color }) : ({ result } = await S.store.createSpot({ name, color })); }
+    try { editing ? await S.store.saveProfile({ name, color }) : ({ result } = await S.store.createSpot({ name, color, now: NOW() })); }
     catch (err) { console.error(err); go.disabled = false; return toast("Couldn't save 😿 Check your connection"); }
     m.close();
     if (result === "welcome-back") toast("Welcome back! You're already in 💖");
@@ -984,6 +994,15 @@ async function checkSharedScreenshot() {
   } catch (err) { console.warn(err); }
 }
 
+let D = null; // demo tools, demo mode only
+
+/** Redraw at the moment of the day 1 reset, if the app is open. */
+function watchReset() {
+  const wait = new Date(CONFIG.reset?.at) - NOW();
+  if (!CONFIG.reset || CONFIG.reset.mode === "off" || !(wait > 0) || wait > 2e9) return;
+  setTimeout(() => { renderAll(); if (S.synced && !getMe() && signupsOpen()) onboarding(); }, wait + 50);
+}
+
 async function boot() {
   drawSprite($(".logo-sprite"));
   $$("canvas[data-icon]").forEach((c) => drawIcon(c, c.dataset.icon));
@@ -1000,10 +1019,10 @@ async function boot() {
 
   S.store = await createStore(CONFIG, challengeId);
   S.uid = S.store.uid;
-  S.removed = !!CONFIG.removed?.[S.uid];
+  if (S.store.mode === "demo") { D = await import("./demo-reset.js"); CONFIG.reset = D.demoReset(CONFIG); }
   let first = true;
   S.store.watchPlayers((list, synced) => {
-    S.players = list.filter((p) => !CONFIG.removed?.[p.id]);
+    S.all = list;
     S.synced = synced;
     renderAll();
     // only once we know for sure whether they have a spot
@@ -1018,6 +1037,7 @@ async function boot() {
   setTimeout(() => { if (!S.synced) { S.slow = true; if (!getMe()) renderAll(); } }, 12000);
   renderAll();
   startCompanion();
+  watchReset();
   // keep countdowns & day rollover fresh
   setInterval(() => { if (S.tab === "today" && !$("#modalRoot").children.length) renderToday(); }, 60000);
 }

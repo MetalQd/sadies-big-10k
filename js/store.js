@@ -5,22 +5,24 @@
 //             saveProof(date, steps, dataUrl), getProof(uid, date), setGameBest(n), leave(),
 //             account() -> {google, email}, continueWithGoogle(), createSpot({name,color}), useGoogle({ hasSpot, confirmSwitch }) }
 
+import { isCleared } from "./rules.js";
+
 const FB_VERSION = "11.0.2";
 
 export async function createStore(config, challengeId) {
   if (config.firebase && config.firebase.apiKey) {
     try {
-      return await createFirebaseStore(config.firebase, challengeId);
+      return await createFirebaseStore(config, challengeId);
     } catch (err) {
       // Never swap in a pretend game here: someone could "join" on their own phone only and not know.
       console.error("Couldn't connect to Firebase", err);
       return { mode: "offline", uid: null, error: err, account: () => ({ google: false, email: "" }), watchPlayers: () => () => {} };
     }
   }
-  return createLocalStore(challengeId);
+  return createLocalStore(config, challengeId);
 }
 
-function createLocalStore(challengeId) {
+function createLocalStore(config, challengeId) {
   const key = `sadie.local.${challengeId}`;
   // Pretend Google, so the whole sign-up can be tried without a real account. "me" = not signed in
   // (and a spot saved under "me" acts like the old spots made before Google was required).
@@ -68,13 +70,17 @@ function createLocalStore(challengeId) {
     async setGameBest(n) { mutate((p) => { p.game = Math.max(p.game || 0, n); }); },
     async leave() { const all = load(); delete all[uid]; localStorage.setItem(key, JSON.stringify(all)); emit(); },
     account() { return { google: !!email(), email: email() }; },
-    async continueWithGoogle() {
+    async continueWithGoogle(now = () => new Date()) {
       localStorage.setItem(gKey, await pick());
-      return { result: load()[uidNow()] ? "welcome-back" : "no-spot" };
+      const p = load()[uidNow()];
+      return { result: p && !isCleared(config, { ...p, id: uidNow() }, now()) ? "welcome-back" : "no-spot" };
     },
-    async createSpot(p) {
-      if (load()[uid]) return { result: "welcome-back" };
-      await this.saveProfile(p);
+    async createSpot({ name, color, now = new Date() }) {
+      const all = load();
+      if (all[uid] && !isCleared(config, { ...all[uid], id: uid }, now)) return { result: "welcome-back" };
+      all[uid] = { name, color, days: {}, proof: {}, joinedAt: +now };
+      localStorage.setItem(key, JSON.stringify(all));
+      emit();
       return { result: "joined" };
     },
     async useGoogle({ confirmSwitch } = {}) {
@@ -123,14 +129,14 @@ export function mergeSteps(theirs, merged) {
   return [...parts, merged];
 }
 
-async function createFirebaseStore(fbConfig, challengeId) {
+async function createFirebaseStore(config, challengeId) {
   const base = `https://www.gstatic.com/firebasejs/${FB_VERSION}`;
   const [{ initializeApp }, authMod, fs] = await Promise.all([
     import(`${base}/firebase-app.js`),
     import(`${base}/firebase-auth.js`),
     import(`${base}/firebase-firestore.js`),
   ]);
-  const app = initializeApp(fbConfig);
+  const app = initializeApp(config.firebase);
   const auth = authMod.getAuth(app);
   let db;
   try {
@@ -179,13 +185,17 @@ async function createFirebaseStore(fbConfig, challengeId) {
       try { newUser = (await authMod.signInWithCredential(auth, cred)).user; }
       catch (e) { await fs.setDoc(me, mine); throw e; }   // couldn't switch: put this spot back
       const theirRef = fs.doc(players, newUser.uid);
-      const theirs = (await fs.getDoc(theirRef)).data();
+      let theirs = (await fs.getDoc(theirRef)).data();
+      const cleared = theirs && isCleared(config, { ...theirs, id: newUser.uid });
+      if (cleared) theirs = undefined;   // don't combine with a spot the reset cleared
+      const merged = mergeSpots(theirs, mine);
+      if (cleared) merged.joinedAt = Date.now();
       // Screenshots go first: the database refuses a challenge day whose screenshot isn't there yet.
       for (const p of myProofs) {
         const ref = fs.doc(proofs, `${newUser.uid}_${p.date}`);
         if (!(await fs.getDoc(ref)).exists()) await fs.setDoc(ref, { ...p, uid: newUser.uid });
       }
-      for (const part of mergeSteps(theirs, mergeSpots(theirs, mine))) await fs.setDoc(theirRef, part);
+      for (const part of mergeSteps(theirs, merged)) await fs.setDoc(theirRef, part);
       return { result: "switched" };
     }
   }
@@ -208,17 +218,19 @@ async function createFirebaseStore(fbConfig, challengeId) {
     // Step 1 of joining AND the only way back in: sign in, then see if that account has a spot.
     // One Google account = one spot. It never creates one by itself.
     // NB: the popup must be the FIRST await, straight from the tap, or Safari blocks it.
-    async continueWithGoogle() {
+    async continueWithGoogle(now = () => new Date()) {
       await authMod.signInWithPopup(auth, google());
-      const exists = (await fs.getDocFromServer(fs.doc(players, auth.currentUser.uid))).exists();
-      return { result: exists ? "welcome-back" : "no-spot" };
+      const snap = await fs.getDocFromServer(fs.doc(players, auth.currentUser.uid));
+      return { result: snap.exists() && !isCleared(config, { ...snap.data(), id: snap.id }, now()) ? "welcome-back" : "no-spot" };
     },
     // Step 2, new players only.
-    async createSpot({ name, color }) {
+    // Joining again after the day 1 reset replaces the cleared spot with a fresh one.
+    async createSpot({ name, color, now = new Date() }) {
       if (auth.currentUser.isAnonymous) throw new Error("sign in with Google first");
       const ref = fs.doc(players, auth.currentUser.uid);
-      if ((await fs.getDocFromServer(ref)).exists()) return { result: "welcome-back" };
-      await fs.setDoc(ref, { name, color, days: {}, proof: {}, joinedAt: Date.now(), ...stamp() });
+      const snap = await fs.getDocFromServer(ref);
+      if (snap.exists() && !isCleared(config, { ...snap.data(), id: snap.id }, now)) return { result: "welcome-back" };
+      await fs.setDoc(ref, { name, color, days: {}, proof: {}, joinedAt: +now, ...stamp() });
       return { result: "joined" };
     },
     async saveProfile({ name, color }) {

@@ -17,6 +17,15 @@ export const CONFIG = {
   signupsClose: "2027-01-04T00:00:00+13:00",
   timeZone: "Pacific/Auckland", // the zone the closing time is shown in
 
+  // ── Day 1 reset ────────────────────────────────────────────────
+  // At this moment, spots made before it stop existing for the app: off every board, out of the pot.
+  // Nothing is deleted from the database, so mode "off" brings them back.
+  //   mode "off"     = no reset
+  //   mode "testers" = only the player ids listed in testers
+  //   mode "all"     = everyone (they have to join again before signupsClose)
+  // Anyone cleared can join again with the same Google account while sign-ups are open.
+  reset: { mode: "off", at: "2027-01-03T00:00:00+13:00", testers: {} },
+
   // You have until this hour (24h clock) the NEXT day to log a day's steps.
   // e.g. 12 → Monday's steps must be in by Tuesday 12:00 noon.
   graceHour: 12,

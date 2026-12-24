@@ -83,3 +83,23 @@ for (const s of saves) { const n = Object.keys(s.days).length; assert.ok(n - see
 assert.deepEqual(saves.at(-1).days, many);
 assert.equal(mergeSteps(undefined, { days: {} }).length, 1);
 console.log("sign-up cutoff & combining OK");
+
+// day 1 reset: exact NZ midnight, both kinds, and joining again
+const old = { id: "a", name: "A", joinedAt: Date.parse("2026-12-14T09:00:00+13:00") }, late = { id: "b", name: "B", joinedAt: Date.parse("2027-01-02T23:59:59+13:00") };
+const T0 = at("2027-01-02T23:59:59+13:00"), T1 = at("2027-01-03T00:00:00+13:00");
+const withReset = (mode, testers = {}) => ({ ...CONFIG, reset: { ...CONFIG.reset, mode, testers } });
+const left = (c, t) => [old, late].filter((p) => !R.isCleared(c, p, t)).map((p) => p.id).join("");
+assert.equal(CONFIG.reset.mode, "off", "the real config must stay off until it's decided");
+assert.equal(left(CONFIG, T1), "ab");
+assert.equal(left(withReset("all"), T0), "ab");
+assert.equal(left(withReset("all"), T1), "");
+assert.equal(left(withReset("testers", { b: "tester" }), T0), "ab");
+assert.equal(left(withReset("testers", { b: "tester" }), T1), "a");
+assert.equal(left(withReset("tester"), T1), "ab", "a typo in mode clears nobody");
+assert.equal(R.isCleared(withReset("all"), { ...old, joinedAt: +T1 }, T1), false);
+const spare = Object.keys(CONFIG.removed)[0];
+assert.equal(R.isRemoved(withReset("all"), spare, T0), true);
+assert.equal(R.isRemoved(withReset("all"), spare, T1), false);
+assert.equal(R.isRemoved(withReset("testers"), spare, T1), true);
+assert.equal(R.resetText(CONFIG).toLowerCase(), "12:00 am on sunday 3 january (nz time)");
+console.log("day 1 reset OK");

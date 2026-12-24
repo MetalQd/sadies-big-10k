@@ -45,6 +45,27 @@ export function signupsCloseText(cfg) {
   return `${midnight ? "midnight" : t.toLocaleTimeString("en-NZ", { timeZone, hour: "numeric", minute: "2-digit" })} on ${day} (NZ time)`;
 }
 
+/** Does this reset cover this spot? Only spots made before it: joining again makes a new one. */
+export function clearedBy(reset, player) {
+  if (!reset || !["all", "testers"].includes(reset.mode)) return false;
+  return (reset.mode === "all" || !!reset.testers?.[player.id]) && (player.joinedAt || 0) < +new Date(reset.at);
+}
+const resetDone = (cfg, now) => !!cfg.reset && now >= new Date(cfg.reset.at);
+
+/** Has this spot been cleared by the day 1 reset? */
+export function isCleared(cfg, player, now = new Date()) { return resetDone(cfg, now) && clearedBy(cfg.reset, player); }
+
+/** Spare spots taken out by hand. A full reset ends that too, so its owner can join again. */
+export function isRemoved(cfg, id, now = new Date()) {
+  return !!cfg.removed?.[id] && !(cfg.reset?.mode === "all" && resetDone(cfg, now));
+}
+
+/** When the reset happens, in words, e.g. "12:00 am on Sunday 3 January (NZ time)". */
+export function resetText(cfg) {
+  const t = new Date(cfg.reset.at), timeZone = cfg.timeZone;
+  return `${t.toLocaleTimeString("en-NZ", { timeZone, hour: "numeric", minute: "2-digit" })} on ${t.toLocaleDateString("en-NZ", { timeZone, weekday: "long", day: "numeric", month: "long" }).replace(",", "")} (NZ time)`;
+}
+
 /** Challenge days (day 1 on) only count with a screenshot, unless config says proofRequired: false. */
 export function needsProof(cfg, key) { return cfg.proofRequired !== false && key >= cfg.startDate; }
 
