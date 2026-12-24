@@ -194,7 +194,7 @@ label.lbl { font-family: var(--pixel-font); font-size: 9px; display: block; marg
 .av .ghost { position: absolute; right: -10px; top: -10px; font-size: 16px; text-shadow: none; }
 .board .nm { font-size: 17px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board .meta { font-size: 13px; color: var(--ink-soft); }
-.board .val { font-family: var(--pixel-font); font-size: 11px; text-align: right; }
+.board .val { font-family: var(--pixel-font); font-size: 11px; text-align: right; min-width: 80px; }
 .board .mini { height: 6px; background: #f3e6ea; margin-top: 4px; }
 .board .mini b { display: block; height: 100%; background: var(--pink); }
 .tag { font-family: var(--pixel-font); font-size: 7px; padding: 3px 5px; border: 2px solid var(--ink); vertical-align: middle; }

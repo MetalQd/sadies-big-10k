@@ -431,6 +431,8 @@ function renderSquad() {
     }
     return val(b) - val(a);
   });
+  // the bar matches the number beside it: share of the leader's total, or progress to today's goal
+  const barMax = S.board === "total" ? Math.max(1, ...players.map(val)) : GOAL;
   const rows = players.map((p, i) => {
     const v = val(p);
     const medal = ["🥇", "🥈", "🥉"][i] || i + 1;
@@ -441,7 +443,7 @@ function renderSquad() {
     return `<li class="${p.id === S.uid ? "me" : ""} ${p._out ? "out" : ""}" data-pid="${esc(p.id)}">
       <span class="rank">${medal}</span>${avatar(p)}
       <div style="min-width:0"><div class="nm">${p._dead ? `<s>${esc(p.name)}</s> <img class="grave-ico" src="${graveIcon()}" alt="(out)">` : esc(p.name)}</div><div class="meta">${tag} ${meta}</div>
-        ${S.board !== "arcade" ? `<div class="mini"><b style="width:${Math.min(100, (stepsOf(p, today) / GOAL) * 100)}%"></b></div>` : ""}</div>
+        ${S.board !== "arcade" ? `<div class="mini"><b style="width:${Math.min(100, (v / barMax) * 100)}%"></b></div>` : ""}</div>
       <span class="val">${S.board === "arcade" ? v : fmt(v)}</span></li>`;
   }).join("");
 
