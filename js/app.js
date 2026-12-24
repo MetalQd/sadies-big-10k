@@ -934,7 +934,7 @@ async function boot() {
   S.uid = S.store.uid;
   let first = true;
   S.store.watchPlayers((list) => {
-    S.players = list;
+    S.players = list.filter((p) => !CONFIG.removed?.[p.id]);
     renderAll();
     if (first) {
       first = false;

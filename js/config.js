@@ -50,6 +50,13 @@ export const CONFIG = {
     "wF5VayMI8fRHFehg6ngZGEPJhFY2": "Ja: asked to be killed (15 Dec 2026)",
   },
 
+  // Spare spots taken out of the game completely: not on any board, not in the pot.
+  // Nothing is deleted from the database, so removing a line here brings that spot back.
+  removed: {
+    "D7QFpDcYZJdvGvRnWhpbDDBTzCT2": "Weasel's spare spot (10,327 steps, last used 15 Dec 2026)",
+    "Ctno8rZeO8TS2RMjYwW0vctdXnz2": "AJ!!!!!!'s spare spot (0 steps, joined 14 Dec 2026)",
+  },
+
   // ── Shared online leaderboard ──────────────────────────────────
   // Paste your Firebase web config here (see README.md). Leave null for demo mode,
   // where data only lives on this one device.
