@@ -39,6 +39,9 @@ export const CONFIG = {
 
   // From day 1, steps only count when logged with a screenshot (there's $ on the line).
   proofRequired: true,
+  // New logs need a screenshot from this date, so practice days get everyone used to it.
+  // (Practice steps typed in earlier stay as they are.)
+  screenshotsFrom: "2026-12-24",
 
   // ── Referee's decisions ────────────────────────────────────────
   // Players Sade has knocked out by hand (player id → note). They show as OUT with a

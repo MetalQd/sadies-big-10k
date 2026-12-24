@@ -39,6 +39,11 @@ export function registrationOpen(cfg, now = new Date()) {
 /** Challenge days (day 1 on) only count with a screenshot, unless config says proofRequired: false. */
 export function needsProof(cfg, key) { return cfg.proofRequired !== false && key >= cfg.startDate; }
 
+/** Days that can only be LOGGED with a screenshot: every challenge day, plus practice days from screenshotsFrom. */
+export function shotOnly(cfg, key) {
+  return needsProof(cfg, key) || (cfg.proofRequired !== false && !!cfg.screenshotsFrom && key >= cfg.screenshotsFrom);
+}
+
 /** Steps that count for a day: a challenge day with no screenshot counts as 0. */
 export function countedSteps(cfg, player, key) {
   const n = player.days?.[key] || 0;

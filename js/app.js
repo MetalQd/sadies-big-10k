@@ -222,13 +222,16 @@ function renderToday() {
     controls = R.registrationOpen(CONFIG, NOW()) || S.store.mode === "demo"
       ? `<button class="btn btn-pink btn-block btn-big" data-act="join" style="margin-top:16px">JOIN THE CHALLENGE ▶</button>`
       : `<div class="locked">Sign-ups closed on day 1. You're spectating 👀</div>`;
-  } else if (open && R.needsProof(CONFIG, k)) {
-    // money on the line: challenge days can only be logged with a screenshot
+  } else if (open && R.shotOnly(CONFIG, k)) {
+    // money on the line: these days can only be logged with a screenshot
+    const practice = !R.needsProof(CONFIG, k);
     const due = R.closeTime(k, CONFIG.graceHour).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
     controls = `
       <button class="btn btn-pink btn-block btn-big" data-act="shot" style="margin-top:16px">📸 LOG WITH SCREENSHOT</button>
       <div class="center muted small" style="margin-top:8px">${n && me.proof?.[k] ? "📸 Screenshot proof saved ✓ Upload a new one to change it."
+        : n && practice ? "✍️ Typed in earlier. To change it, upload a screenshot."
         : n ? `⚠️ <b>No screenshot yet, so this day won't count.</b> Upload one before ${esc(due)}.`
+        : practice ? `<b>Screenshots are now required</b>, practice days too. Screenshot your health app and upload it. Due by ${esc(due)}.`
         : `Screenshot your health app and upload it. With money on the line, steps only count with a screenshot. Due by ${esc(due)}.`}</div>`;
   } else if (open) {
     controls = `
@@ -317,7 +320,7 @@ async function logSteps(date, n, proofImg = null) {
   n = Math.max(0, Math.min(150000, Math.round(n)));
   $("#stepInput")?.classList.remove("dirty");
   if (!R.isOpen(CONFIG, date, NOW())) return toast("That day is closed 🔒");
-  if (R.needsProof(CONFIG, date) && !proofImg) return toast("Challenge days need a screenshot 📸");
+  if (R.shotOnly(CONFIG, date) && !proofImg) return toast("Steps need a screenshot now 📸");
   const before = stepsOf(me, date);
   me.days = { ...(me.days || {}), [date]: n };
   me.proof = { ...(me.proof || {}), [date]: !!proofImg };
@@ -389,7 +392,7 @@ async function handleShot(file) {
     const v = parseInt($("#ocrVal").value, 10);
     if (isNaN(v)) return toast("Enter your steps first 🐾");
     const img = await thumbnail(file).catch(() => null);
-    if (!img && R.needsProof(CONFIG, date)) return toast("Couldn't read that image 😿 Try another screenshot");
+    if (!img && R.shotOnly(CONFIG, date)) return toast("Couldn't read that image 😿 Try another screenshot");
     close();
     S.viewDate = date;
     logSteps(date, v, img || null);
@@ -542,7 +545,7 @@ function rulesModal() {
       <li><b>Last one standing wins the whole pot.</b></li>
       <li>If everyone left gets knocked out on the same day, whoever walked the most that day wins. Exact tie = split.</li>
       <li>Sign-ups close once day 1 is locked.</li>
-      <li><b>Screenshots are required.</b> From day 1, steps only count if you log them with a screenshot of your health app 📸. No screenshot = the day doesn't count. Anyone can tap 📸 to check.</li>
+      <li><b>Screenshots are required</b>, practice days too: log your steps with a screenshot of your health app 📸. From day 1, no screenshot = the day doesn't count. Anyone can tap 📸 to check.</li>
     </ol>
     <p class="small muted">The app tracks the pot but doesn't hold any money — collect &amp; pay out between yourselves. Sade's rulings are final. 🐾</p>`);
 }
@@ -686,7 +689,7 @@ function renderMe() {
         <li>In Sade's Big 10K, tap the <b>📸 screenshot</b> button on the Today tab and pick it</li></ol></details>
       <details><summary>🟩 GOOGLE FIT / FITBIT / ANYTHING</summary><ol class="steps-list small">
         <li>Screenshot it and share it to the app (Android) or use the <b>📸 screenshot</b> button on the Today tab</li>
-        <li>From day 1 a screenshot is required: typed numbers only work for practice days</li></ol></details>
+        <li>A screenshot is always required, practice days too</li></ol></details>
     </div>
     <div class="card px">
       <h2>🎮 THE GAME</h2>
