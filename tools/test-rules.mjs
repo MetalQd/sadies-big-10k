@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 const R = await import(pathToFileURL(resolve("js/rules.js")).href);
 
-const cfg = { goal: 10000, buyIn: 25, startDate: "2027-01-01", graceHour: 12 };
+const cfg = { goal: 10000, buyIn: 25, startDate: "2027-01-01", graceHour: 12, proofRequired: false };
 const at = (s) => new Date(s);
 
 // before start
@@ -52,3 +52,18 @@ assert.equal(R.bestStreak(bo, 10000), 1);
 assert.equal(R.totalSteps(amy), 37000);
 
 console.log("✓ all rules tests passed");
+
+// practice streaks don't carry into the challenge
+const p = { days: { "2026-12-30": 12000, "2026-12-31": 12000, "2027-01-01": 12000 } };
+assert.equal(R.currentStreak(p, 10000, "2027-01-01"), 3);
+assert.equal(R.currentStreak(p, 10000, "2027-01-01", "2027-01-01"), 1);
+assert.equal(R.bestStreak(p, 10000, "2027-01-01"), 1);
+// names that look the same to a person
+for (const n of ["weasel", " Weasel ", "WEASEL!!"]) assert.equal(R.nameKey(n), "weasel");
+assert.notEqual(R.nameKey("AJ666"), R.nameKey("AJ!!!!!!"));
+assert.notEqual(R.nameKey("🐟"), R.nameKey("🐾"));
+// screenshots: a typed challenge day doesn't count
+const strict = { ...cfg, proofRequired: true };
+assert.equal(R.playerStatus(strict, { id: "x", days: { "2027-01-01": 12000 } }, at("2027-01-02T13:00")).noProof, true);
+assert.equal(R.playerStatus(strict, { id: "x", days: { "2027-01-01": 12000 }, proof: { "2027-01-01": true } }, at("2027-01-02T13:00")).out, false);
+console.log("streak, name & screenshot rules OK");

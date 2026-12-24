@@ -27,7 +27,7 @@ const challengeId = (params.get("c") || CONFIG.challengeId).toLowerCase().replac
 
 const COLORS = ["#ff8fb8", "#ff9f6b", "#f2c94c", "#7ccf9a", "#6fc3e8", "#9b8cff", "#d68fd6", "#8a5a44"];
 const S = {
-  store: null, uid: null, players: [], viewDate: TODAY(), board: "total", tab: "today",
+  store: null, uid: null, players: [], synced: false, removed: false, slow: false, viewDate: TODAY(), board: "total", tab: "today",
   sadie: null, stage: null, game: null, todayDirty: false,
   demoFriends: localStorage.getItem("sadie.demoFriends") !== "0",
 };
@@ -71,6 +71,11 @@ function demoPlayers() {
 const allPlayers = () => [...S.players.filter((p) => p.name), ...demoPlayers()];
 const getMe = () => S.players.find((p) => p.id === S.uid && p.name) || null;
 const stepsOf = (p, k) => p?.days?.[k] || 0;
+const signupsOpen = () => R.registrationOpen(CONFIG, NOW());
+const closesAt = () => R.closeTime(CONFIG.startDate, CONFIG.graceHour);
+const closesText = () => `${closesAt().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}, ${CONFIG.graceHour === 12 ? "12 noon" : closesAt().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+// once the challenge is on, streaks & badges start from day 1 (practice days don't count)
+const countFrom = () => (TODAY() >= CONFIG.startDate ? CONFIG.startDate : null);
 const summary = () => R.gameSummary(CONFIG, allPlayers(), NOW());
 
 // ───────────────────────── UI bits ─────────────────────────
@@ -125,7 +130,7 @@ function sadieLine() {
   const me = getMe();
   const n = stepsOf(me, TODAY());
   const h = NOW().getHours();
-  if (!me) return "Mrrp? Join the challenge! I'm the referee 🐾";
+  if (!me) return signupsOpen() ? "Mrrp? Join the challenge! I'm the referee 🐾" : "Already playing? Sign in so I can see you 👀";
   const st = R.playerStatus(CONFIG, me, NOW());
   if (st.out) return ["You're out… but I still love you 💕", "Nap club! Welcome 💤", "Cheer the others on! 📣"][Math.floor(Math.random() * 3)];
   if (h >= 22 || h < 6) return n >= GOAL ? "Safe! Now sleep… zzz 💤" : "It's late! Steps first, then sleep 😾";
@@ -147,7 +152,7 @@ function statusBanner(me, g) {
     const d = R.daysBetween(today, CONFIG.startDate);
     return `<div class="status px">
       <div class="big">${d === 1 ? "STARTS TOMORROW" : `STARTS IN ${d} DAYS`}</div><span class="pill wait">SIGN-UPS OPEN</span>
-      <div class="sub">Day 1 is <b>${esc(prettyDate(CONFIG.startDate))}</b>. Pot so far: <b>${money(g.pot)}</b> (${g.entrants.length} ${g.entrants.length === 1 ? "player" : "players"}).<br><span class="muted small">Practice logging now — practice days don't count.</span></div>
+      <div class="sub">Day 1 is <b>${esc(prettyDate(CONFIG.startDate))}</b>.${S.synced || g.entrants.length ? ` Pot so far: <b>${money(g.pot)}</b> (${g.entrants.length} ${g.entrants.length === 1 ? "player" : "players"}).` : ""}<br><span class="muted small">Practice logging now — practice days don't count.<br>Sign-ups close <b>${esc(closesText())}</b>.</span></div>
     </div>`;
   }
   if (g.over) {
@@ -157,8 +162,8 @@ function statusBanner(me, g) {
   }
   const dayN = R.dayNumber(CONFIG, today);
   if (!me) {
-    return `<div class="status px"><div class="big">DAY ${dayN}</div><span class="pill wait">SPECTATING</span>
-      <div class="sub">${g.alive.length}/${g.entrants.length} still standing · pot <b>${money(g.pot)}</b></div></div>`;
+    return `<div class="status px"><div class="big">DAY ${dayN}</div><span class="pill wait">${signupsOpen() ? "SIGN-UPS OPEN" : "SPECTATING"}</span>
+      <div class="sub">${g.alive.length}/${g.entrants.length} still standing · pot <b>${money(g.pot)}</b>${signupsOpen() ? `<br>Sign-ups close <b>${esc(closesText())}</b>.` : ""}</div></div>`;
   }
   const st = g.statuses.get(me.id) || R.playerStatus(CONFIG, me, NOW());
   if (st.out) {
@@ -175,9 +180,11 @@ function statusBanner(me, g) {
 }
 
 function badgesFor(me) {
-  const best = Math.max(0, ...Object.values(me?.days || {}));
-  const bs = R.bestStreak(me || {}, GOAL);
-  const total = R.totalSteps(me || {});
+  const from = countFrom();
+  const counts = ([k]) => !from || k >= from;
+  const best = Math.max(0, ...Object.entries(me?.days || {}).filter(counts).map(([, v]) => v));
+  const bs = R.bestStreak(me || {}, GOAL, from);
+  const total = R.totalSteps(me || {}, from);
   const list = [
     ["🐾", "FIRST PAW", total > 0],
     ["⭐", "10K CLUB", best >= GOAL],
@@ -185,7 +192,7 @@ function badgesFor(me) {
     ["👑", "7 DAY STREAK", bs >= 7],
     ["⚡", "20K ZOOMIES", best >= 20000],
     ["🏔️", "100K TOTAL", total >= 100000],
-    ["📸", "PROOF PRO", Object.values(me?.proof || {}).filter(Boolean).length >= 5],
+    ["📸", "PROOF PRO", Object.entries(me?.proof || {}).filter(counts).filter(([, v]) => v).length >= 5],
     ["🐟", "SNACK CHAMP", (me?.game || 0) >= 30],
     ["🌙", "30 DAY LEGEND", bs >= 30],
   ];
@@ -214,14 +221,12 @@ function renderToday() {
     return f >= 1 ? '<i class="on"></i>' : f > 0 ? `<i class="part" style="--p:${Math.round(f * 100)}%"></i>` : "<i></i>";
   }).join("");
 
-  const saveNag = me && S.store.mode === "online" && S.store.account && !S.store.account().google
+  const saveNag = me && !S.store.account().google
     ? `<div class="notice px" style="margin-top:12px"><b>🔒 SAVE YOUR SPOT</b>Your spot only lives in this browser right now. One tap saves it to Google so it works anywhere.
         <button class="btn btn-pink btn-block" data-act="google" style="margin-top:8px">SAVE MY SPOT WITH GOOGLE</button></div>` : "";
   let controls = "";
   if (!me) {
-    controls = R.registrationOpen(CONFIG, NOW()) || S.store.mode === "demo"
-      ? `<button class="btn btn-pink btn-block btn-big" data-act="join" style="margin-top:16px">JOIN THE CHALLENGE ▶</button>`
-      : `<div class="locked">Sign-ups closed on day 1. You're spectating 👀</div>`;
+    controls = doorHtml();
   } else if (open && R.shotOnly(CONFIG, k)) {
     // money on the line: these days can only be logged with a screenshot
     const practice = !R.needsProof(CONFIG, k);
@@ -311,7 +316,7 @@ function renderToday() {
   input?.addEventListener("blur", () => setTimeout(() => S.todayDirty && renderToday(), 200));
   $('[data-act="shot"]', el)?.addEventListener("click", () => $("#shotInput").click());
   $('[data-act="google"]', el)?.addEventListener("click", googleFlow);
-  $('[data-act="join"]', el)?.addEventListener("click", () => onboarding());
+  wireDoor(el);
 }
 
 async function logSteps(date, n, proofImg = null) {
@@ -438,7 +443,7 @@ function renderSquad() {
     const medal = ["🥇", "🥈", "🥉"][i] || i + 1;
     const tag = p._st.knocked ? '<span class="tag out">OUT</span>' : !g.started ? "" : p._champ ? '<span class="tag champ">WINNER</span>' : p._out ? `<span class="tag out">OUT D${p._st.dayNum}</span>` : '<span class="tag alive">ALIVE</span>';
     const meta = S.board === "arcade" ? "🐟 best snack score" :
-      S.board === "total" ? `🔥 ${R.currentStreak(p, GOAL, today)} day streak` :
+      S.board === "total" ? `🔥 ${R.currentStreak(p, GOAL, today, countFrom())} day streak` :
       `${p.proof?.[today] ? "📸 " : ""}${stepsOf(p, today) >= GOAL ? "safe today ✓" : `${fmt(GOAL - stepsOf(p, today))} to go`}`;
     return `<li class="${p.id === S.uid ? "me" : ""} ${p._out ? "out" : ""}" data-pid="${esc(p.id)}">
       <span class="rank">${medal}</span>${avatar(p)}
@@ -494,8 +499,8 @@ function playerModal(p) {
   const m = modal(`<div class="row">${avatar(p, 56)}<div><div class="pixel" style="font-size:12px">${esc(p.name)}</div>
       <div class="small muted">${st.knocked ? "Knocked out by the referee 🪦" : today < CONFIG.startDate ? "Ready to walk" : st.out ? `Knocked out day ${st.dayNum} (${fmt(st.steps)} steps)` : "Still standing 💖"}</div></div></div>
     <div class="row wrap small" style="margin:12px 0">
-      <span>🔥 streak <b>${R.currentStreak(p, GOAL, today)}</b></span>
-      <span>🏅 best <b>${R.bestStreak(p, GOAL)}</b></span>
+      <span>🔥 streak <b>${R.currentStreak(p, GOAL, today, countFrom())}</b></span>
+      <span>🏅 best <b>${R.bestStreak(p, GOAL, countFrom())}</b></span>
       <span>👣 total <b>${fmt(R.totalSteps(p, today < CONFIG.startDate ? null : CONFIG.startDate))}</b></span>
       <span>🐟 <b>${p.game || 0}</b></span>
     </div>
@@ -546,7 +551,8 @@ function rulesModal() {
       <li>Miss ${fmt(GOAL)} on any day (or forget to log) and you're <b>OUT</b> 💤</li>
       <li><b>Last one standing wins the whole pot.</b></li>
       <li>If everyone left gets knocked out on the same day, whoever walked the most that day wins. Exact tie = split.</li>
-      <li>Sign-ups close once day 1 is locked.</li>
+      <li><b>One spot per person.</b> New phone? Sign in with the same Google account. Don't join again.</li>
+      <li>Sign-ups close <b>${esc(closesText())}</b>. Players can still sign in after that.</li>
       <li><b>Screenshots are required</b>, practice days too: log your steps with a screenshot of your health app 📸. From day 1, no screenshot = the day doesn't count. Anyone can tap 📸 to check.</li>
     </ol>
     <p class="small muted">The app tracks the pot but doesn't hold any money — collect &amp; pay out between yourselves. Sade's rulings are final. 🐾</p>`);
@@ -671,14 +677,10 @@ function renderMe() {
   el.innerHTML = `
     <div class="card px">
       <h2>🙋 ME</h2>
-      ${me ? `<div class="row">${avatar(me, 56)}<div class="grow"><div class="pixel" style="font-size:12px">${esc(me.name)}</div>
-        <div class="small muted">${S.store.mode === "online" ? "Synced with your squad ✓" : "Demo mode (this device only)"}</div></div>
-        <button class="btn" data-act="edit">EDIT</button></div>`
-        : `<button class="btn btn-pink btn-block" data-act="join">JOIN THE CHALLENGE ▶</button>`}
+      ${me ? meCard(me) : doorHtml()}
     </div>
-    ${accountCard(me)}
     <div class="card px"><h2>📱 GET THE APP</h2>${install}
-      <p class="small muted">It's free — no app store. It installs straight from this website and gets an icon on your home screen.</p></div>
+      <p class="small muted">It's free — no app store. It installs straight from this website and gets an icon on your home screen. If the app asks you to sign in, use the <b>same Google account</b> and your spot will be there.</p></div>
     <div class="card px">
       <h2>👣 GETTING YOUR STEPS</h2>
       <p class="small" style="margin-top:0">Phones don't let websites read health data, so here's the quickest way:</p>
@@ -701,21 +703,21 @@ function renderMe() {
       </div>
       <p class="small muted">Game code: <code>${esc(challengeId)}</code> · Pot ${money(summary().pot)}</p>
       ${S.store.mode === "demo" ? `<label class="small row" style="margin-top:8px"><input type="checkbox" id="demoToggle" ${S.demoFriends ? "checked" : ""}/> Show pretend demo friends</label>` : ""}
-      ${S.store.error ? `<p class="small" style="color:#c0392b">Couldn't connect to Firebase: ${esc(S.store.error.message)}</p>` : ""}
+      ${S.store.mode === "demo" ? `<p class="small muted" style="margin-bottom:4px">Demo tools:</p><button class="btn" data-demo="out">PRETEND I'M ON A NEW PHONE</button><button class="btn" data-demo="old">PRETEND I HAVE AN OLD SPOT</button>` : ""}
       ${me ? `<button class="btn btn-ghost" data-act="leave">Leave this challenge</button>` : ""}
     </div>
     <p class="center small muted">Made with 💕 for Sade · v1</p>`;
 
+  wireDoor(el);
   $('[data-act="google"]', el)?.addEventListener("click", googleFlow);
-  $('[data-act="signin"]', el)?.addEventListener("click", googleSignIn);
+  $$("[data-demo]", el).forEach((b) => (b.onclick = () => { b.dataset.demo === "out" ? S.store.demoSignOut() : S.store.demoOldSpot(); location.reload(); }));
   $('[data-act="install"]', el)?.addEventListener("click", async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderMe(); });
-  $('[data-act="edit"]', el)?.addEventListener("click", () => onboarding(true));
-  $('[data-act="join"]', el)?.addEventListener("click", () => onboarding());
+  $('[data-act="edit"]', el)?.addEventListener("click", () => profileForm(true));
   $('[data-act="rules"]', el).onclick = rulesModal;
   $('[data-act="invite"]', el).onclick = invite;
   $("#demoToggle")?.addEventListener("change", (e) => { S.demoFriends = e.target.checked; localStorage.setItem("sadie.demoFriends", e.target.checked ? "1" : "0"); renderAll(); });
   $('[data-act="leave"]', el)?.addEventListener("click", () => {
-    const m = modal(`<h2 class="h2">LEAVE?</h2><p>This deletes your steps from <b>${esc(challengeId)}</b>. Sade will be sad. 😿</p>
+    const m = modal(`<h2 class="h2">LEAVE?</h2><p>This deletes your spot and all your steps, and takes you out of the pot. ${signupsOpen() ? "" : "<b>Sign-ups have closed, so you can't join again.</b> "}Sade will be sad. 😿</p>
       <div class="row"><button class="btn" data-no>STAY</button><button class="btn btn-pink" data-yes>LEAVE</button></div>`);
     $("[data-no]", m.el).onclick = m.close;
     $("[data-yes]", m.el).onclick = async () => { await S.store.leave(); m.close(); toast("You left the challenge"); renderAll(); };
@@ -723,16 +725,59 @@ function renderMe() {
 }
 
 // ───────────────────────── Google: keep your spot on any browser/phone ─────────────────────────
-function accountCard(me) {
-  const acc = S.store.account?.();
-  if (!acc) return "";
-  if (acc.google && !me) return "";
-  if (acc.google) return `<div class="card px"><h2>🔒 YOUR SPOT</h2><p class="small" style="margin:0">Saved to Google${acc.email ? ` (<b>${esc(acc.email)}</b>)` : ""} ✓<br>Open the app in any browser or phone and tap <b>Sign in with Google</b> to pick up where you left off.</p></div>`;
-  return me
-    ? `<div class="card px"><h2>🔒 SAVE YOUR SPOT</h2><p class="small" style="margin-top:0">Right now your spot only lives in <b>this browser</b>. Save it to Google so you can open the app anywhere (Chrome, Samsung Internet, a new phone) without losing your steps.</p>
-        <button class="btn btn-pink btn-block" data-act="google">🔒 SAVE MY SPOT WITH GOOGLE</button></div>`
-    : `<div class="card px"><h2>🔑 ALREADY JOINED?</h2><p class="small" style="margin-top:0">Joined on another browser or phone? Sign in with Google to get your spot back.</p>
-        <button class="btn btn-block" data-act="signin">🔑 SIGN IN WITH GOOGLE</button></div>`;
+function meCard(me) {
+  const acc = S.store.account();
+  const st = R.playerStatus(CONFIG, me, NOW());
+  return `<div class="row">${avatar(me, 56)}<div class="grow" style="min-width:0"><div class="pixel" style="font-size:12px">${esc(me.name)}</div>
+      <div class="small"><b>${st.out ? "🪦 You're out" : "✓ You're in"}</b></div>
+      ${acc.google ? `<div class="small muted" style="overflow-wrap:anywhere">${esc(acc.email)}</div>` : ""}</div>
+      <button class="btn" data-act="edit">EDIT</button></div>
+    ${acc.google
+      ? `<p class="small" style="margin-bottom:0">🔒 Your spot is saved to this Google account. On a new phone or browser, tap <b>CONTINUE WITH GOOGLE</b> and pick the same one. Don't join again.</p>
+        <button class="btn btn-ghost" data-act="continue">Not you? Switch account</button>`
+      : `<p class="small">⚠️ Your spot only lives in <b>this browser</b>. Save it to Google so you can't lose it.</p>
+        <button class="btn btn-pink btn-block" data-act="google">🔒 SAVE MY SPOT WITH GOOGLE</button>`}`;
+}
+
+// Messenger, Instagram & co open links in their own mini browser, where Google often refuses to sign in.
+const inAppBrowser = /FBAN|FBAV|FB_IAB|Instagram|Snapchat|musical_ly|BytedanceWebview|TikTok|\bLine\/|; wv\)/i.test(navigator.userAgent);
+const inAppNote = () => (inAppBrowser ? `<div class="notice px" style="margin:12px 0"><b>OPEN IN ${isIOS ? "SAFARI" : "CHROME"} FIRST</b>You're inside another app's browser, and Google often won't sign in here. Copy the link and paste it in ${isIOS ? "Safari" : "Chrome"}.
+  <button class="btn btn-butter btn-block" data-act="copylink" style="margin-top:8px">COPY LINK</button></div>` : "");
+const GOOGLE_BTN = `<button class="btn btn-pink btn-block btn-big" data-act="continue" style="margin-top:12px">CONTINUE WITH GOOGLE</button>`;
+
+/** What someone with no spot on this phone sees (Today, Me): always a way in or back in. */
+function doorHtml() {
+  if (S.store.mode === "offline") return `<div class="locked">😿 <b>Can't connect right now.</b><br>Your steps are safe. Check your internet and try again.</div>
+    <button class="btn btn-pink btn-block" data-act="retry" style="margin-top:12px">TRY AGAIN</button>`;
+  if (!S.synced) return `<div class="locked">${S.slow ? "😿 <b>This is taking a while.</b><br>Check your internet and try again." : "Looking for your spot… 🐾"}</div>
+    ${S.slow ? '<button class="btn btn-pink btn-block" data-act="retry" style="margin-top:12px">TRY AGAIN</button>' : ""}`;
+  const acc = S.store.account();
+  if (S.removed) return `<div class="locked"><b>This spare spot was removed.</b><br>${acc.google ? `You're signed in as <b>${esc(acc.email)}</b>. ` : ""}Sign in with the Google account your main spot uses. Stuck? Message whoever invited you.</div>${inAppNote()}${GOOGLE_BTN}`;
+  const open = signupsOpen();
+  if (acc.google) return `<div class="locked">No spot found for <b>${esc(acc.email)}</b>.${open ? "" : "<br>Sign-ups have closed. If you're already playing, you used a different Google account."}</div>
+    <button class="btn btn-pink btn-block btn-big" data-act="continue" style="margin-top:12px">SWITCH ACCOUNT</button>
+    ${open ? '<button class="btn btn-block" data-act="new" style="margin-top:6px">I\'M NEW: JOIN THE CHALLENGE</button>' : ""}`;
+  return `${inAppNote()}${open ? "" : `<div class="locked"><b>Already playing? Sign in here.</b><br>Sign-ups closed ${esc(closesText())}.</div>`}
+    ${GOOGLE_BTN}
+    <p class="small muted center" style="margin:8px 0 0">${open ? "New or already joined, it's the same button. If you have a spot, you'll go straight to it." : "Use the same Google account you joined with."}</p>`;
+}
+function wireDoor(el) {
+  $$('[data-act="continue"]', el).forEach((b) => (b.onclick = continueFlow));
+  $$('[data-act="new"]', el).forEach((b) => (b.onclick = () => profileForm()));
+  $$('[data-act="retry"]', el).forEach((b) => (b.onclick = () => location.reload()));
+  $$('[data-act="copylink"]', el).forEach((b) => (b.onclick = async () => {
+    try { await navigator.clipboard.writeText(location.href); toast("Link copied 📋"); } catch { prompt("Copy this link:", location.href); }
+  }));
+}
+
+/** Sign in. Restarts the app as that Google account; if it has no spot, the app then asks before making one. */
+async function continueFlow() {
+  try {
+    const { result } = await S.store.continueWithGoogle();   // popup opens straight from this tap
+    if (result === "welcome-back") toast("Welcome back! 💖");
+    else sessionStorage.setItem("sadie.noSpot", "1");
+    setTimeout(() => location.reload(), result === "welcome-back" ? 700 : 0);
+  } catch (err) { googleError(err); }
 }
 
 async function googleFlow() {
@@ -746,71 +791,95 @@ async function googleFlow() {
         $("[data-yes]", m.el).onclick = () => { m.close(); ok(true); };
       }),
     });
-    if (result === "linked") { toast("Spot saved to Google 🔒"); renderMe(); }
+    if (result === "linked") { toast("Spot saved to Google 🔒"); renderAll(); }
     if (result === "switched") { toast("Welcome back! 💖"); setTimeout(() => location.reload(), 600); }
-  } catch (err) { googleError(err); }
-}
-
-async function googleSignIn() {
-  try {
-    const { result } = await S.store.signInWithGoogle();
-    toast(result === "welcome-back" ? "Welcome back! 💖" : "Signed in — now join the challenge 🐾");
-    setTimeout(() => location.reload(), 700);
   } catch (err) { googleError(err); }
 }
 
 function googleError(err) {
   console.error(err);
   const c = err?.code || "";
-  if (c.includes("popup-closed") || c.includes("cancelled-popup")) return;
+  if (c.includes("popup-closed") || c.includes("cancelled-popup")) return toast("The Google window closed. Tap again when you're ready 🐾");
   if (c.includes("popup-blocked")) return toast("Your browser blocked the Google window — allow pop-ups and try again");
   if (c.includes("operation-not-allowed") || c.includes("unauthorized-domain")) return toast("Google sign-in isn't switched on yet 😿");
+  if (c.includes("disallowed") || inAppBrowser) return toast(`Google won't sign in here. Open this page in ${isIOS ? "Safari" : "Chrome"} instead`, 5000);
   toast("Couldn't reach Google 😿 Try again");
 }
 
 // ───────────────────────── onboarding ─────────────────────────
-function onboarding(editing = false) {
+/** Opens the right step for someone with no spot on this phone. */
+function onboarding() {
+  if (getMe() || !S.store || document.querySelector("#modalRoot .door")) return;
+  const noSpot = S.synced && !S.removed && S.store.account().google;
+  const m = modal(`<div class="door"><div class="center"><canvas class="logo-sprite" style="width:64px;height:64px"></canvas></div>
+    <h2 class="h2" style="justify-content:center">${noSpot ? (signupsOpen() ? "ARE YOU NEW HERE?" : "NO SPOT FOUND") : signupsOpen() ? "JOIN OR SIGN IN" : "SIGN IN"}</h2>
+    ${noSpot || !signupsOpen() ? "" : `<p class="center" style="margin-bottom:0">Walk <b>${fmt(GOAL)} steps every day</b> from ${esc(prettyDate(CONFIG.startDate))}. Miss a day and you're out. Last one standing wins the pot.</p>`}
+    ${noSpot && signupsOpen() ? '<p class="small center">Already joined? You probably used a <b>different Google account</b>. Switch to that one so you don\'t end up with two spots.</p>' : ""}
+    ${doorHtml()}
+    <button class="btn btn-ghost btn-block" data-act="rules">read the full rules</button></div>`);
+  drawSprite($("canvas", m.el));
+  wireDoor(m.el);
+  $$('[data-act="new"]', m.el).forEach((b) => (b.onclick = () => { m.close(); profileForm(); }));
+  $('[data-act="rules"]', m.el).onclick = rulesModal;
+}
+
+/** Name & colour: for a new player (after Google), or editing. */
+function profileForm(editing = false) {
   const me = getMe();
-  if (!editing && !me && !R.registrationOpen(CONFIG, NOW()) && S.store.mode !== "demo") {
-    return modal(`<h2 class="h2">SIGN-UPS CLOSED</h2><p>This challenge already started, so you're spectating. Cheer everyone on! 📣</p>`);
-  }
+  if (!editing && (me || !signupsOpen())) return renderAll();
+  const acc = S.store.account();
   let color = me?.color || COLORS[Math.floor(Math.random() * COLORS.length)];
   const m = modal(`
     <div class="center"><canvas class="logo-sprite" style="width:64px;height:64px"></canvas></div>
     <h2 class="h2" style="justify-content:center">${editing ? "EDIT PROFILE" : "JOIN THE SQUAD"}</h2>
+    ${editing ? "" : `<p class="small muted center" style="margin:0;overflow-wrap:anywhere">Signed in as <b>${esc(acc.email)}</b></p>`}
     <label class="lbl" for="nm">YOUR NAME</label>
     <input id="nm" type="text" maxlength="20" autocomplete="nickname" value="${esc(me?.name || localStorage.getItem("sadie.name") || "")}" placeholder="e.g. Steph" />
     <label class="lbl">YOUR COLOUR</label>
     <div class="swatches">${COLORS.map((c) => `<button style="background:${c}" data-col="${c}" class="${c === color ? "sel" : ""}" aria-label="Colour ${c}"></button>`).join("")}</div>
-    ${editing ? "" : `<label class="small row" style="margin-top:14px;align-items:flex-start"><input type="checkbox" id="agree" style="margin-top:4px"/> <span>I'm in for <b>${money(CONFIG.buyIn)}</b>. I'll walk ${fmt(GOAL)} steps every day from ${esc(prettyDate(CONFIG.startDate))} — miss one and I'm out.</span></label>`}
-    <button class="btn btn-pink btn-block btn-big" data-act="go" style="margin-top:14px">${editing ? "SAVE" : S.store.mode === "online" && !S.store.account()?.google ? "JOIN WITH GOOGLE 🐾" : "I'M IN! 🐾"}</button>
-    ${editing || S.store.mode !== "online" ? "" : `<p class="small muted center" style="margin:8px 0 0">Google keeps your spot safe — open the app in any browser or phone and you're still you. Already joined? This gets you back in.</p>`}
+    ${editing ? "" : `<label class="small row" style="margin-top:14px;align-items:flex-start"><input type="checkbox" id="agree" style="margin-top:4px"/> <span>I'm in for <b>${money(CONFIG.buyIn)}</b>, and this is my only spot. I'll walk ${fmt(GOAL)} steps every day from ${esc(prettyDate(CONFIG.startDate))} — miss one and I'm out.</span></label>`}
+    <button class="btn btn-pink btn-block btn-big" data-act="go" style="margin-top:14px">${editing ? "SAVE" : "I'M IN! 🐾"}</button>
     ${editing ? "" : `<button class="btn btn-ghost btn-block" data-act="rules">read the full rules</button>`}`);
   drawSprite($("canvas", m.el));
   $$("[data-col]", m.el).forEach((b) => (b.onclick = () => { color = b.dataset.col; $$("[data-col]", m.el).forEach((x) => x.classList.toggle("sel", x === b)); }));
   $('[data-act="rules"]', m.el)?.addEventListener("click", rulesModal);
-  $('[data-act="go"]', m.el).onclick = async () => {
+  const go = $('[data-act="go"]', m.el);
+  go.onclick = async () => {
     const name = $("#nm", m.el).value.trim().slice(0, 20);
     if (!name) return toast("What's your name? 🐾");
+    const k = R.nameKey(name);
+    const twin = (!editing || k !== R.nameKey(me.name)) && allPlayers().find((p) => p.id !== S.uid && R.nameKey(p.name) === k);
+    if (twin) return editing ? toast(`There's already a ${esc(twin.name)}. Pick another name 🐾`) : nameTaken(twin, m);
     if (!editing && !$("#agree", m.el).checked) return toast("Tick the box to accept the rules 📜");
+    if (!editing && !signupsOpen()) { m.close(); return renderAll(); }
     localStorage.setItem("sadie.name", name);
-    if (!editing && S.store.mode === "online") {
-      let result;
-      try { ({ result } = await S.store.joinWithGoogle({ name, color })); }   // popup opens straight from this tap
-      catch (err) { return googleError(err); }
-      m.close();
-      toast(result === "welcome-back" ? "Welcome back! You're already in 💖" : `Welcome, ${esc(name)}! 💖`);
-      sessionStorage.setItem("sadie.justJoined", name);
-      return setTimeout(() => location.reload(), 700);   // restart as your Google self
-    }
-    try {
-      await S.store.saveProfile({ name, color });
-    } catch (err) { console.error(err); return toast("Couldn't save 😿 Try again"); }
+    go.disabled = true;
+    let result;
+    try { editing ? await S.store.saveProfile({ name, color }) : ({ result } = await S.store.createSpot({ name, color })); }
+    catch (err) { console.error(err); go.disabled = false; return toast("Couldn't save 😿 Check your connection"); }
     m.close();
-    if (!editing) { toast(`Welcome, ${esc(name)}! 💖`); S.sadie?.celebrate(); say(`Hi ${name}! I'm the referee 😼`); }
+    if (result === "welcome-back") toast("Welcome back! You're already in 💖");
+    else if (!editing) { toast(`Welcome, ${esc(name)}! 💖`); S.sadie?.celebrate(); say(`Hi ${name}! I'm the referee 😼`); }
     renderAll();
   };
   setTimeout(() => $("#nm", m.el)?.focus(), 50);
+}
+
+/** Same name as someone already playing: most likely the same person on another account. */
+function nameTaken(twin, form) {
+  const m = modal(`<h2 class="h2">THERE'S ALREADY A ${esc(twin.name.toUpperCase())}</h2><div class="row">${avatar(twin, 56)}<b>Is that you?</b></div>
+    <button class="btn btn-pink btn-block" data-yes style="margin-top:12px">YES, THAT'S ME</button>
+    <button class="btn btn-block" data-no style="margin-top:6px">NO, I'LL PICK ANOTHER NAME</button>`);
+  $("[data-no]", m.el).onclick = () => { m.close(); const i = $("#nm", form.el); i?.focus(); i?.select(); };
+  $("[data-yes]", m.el).onclick = () => {
+    m.close(); form.close();
+    const b = modal(`<h2 class="h2">LET'S GET YOU BACK IN</h2><p>You already have a spot, so don't make another one.</p>
+      <ol class="steps-list small"><li><b>Used a different Google account?</b> Switch to it here.</li>
+      <li><b>Joined before we used Google?</b> Open the app on the phone and browser you first joined with, then tap <b>SAVE MY SPOT WITH GOOGLE</b>.</li>
+      <li><b>Still stuck?</b> Message whoever invited you.</li></ol>
+      <button class="btn btn-pink btn-block" data-act="continue">SWITCH ACCOUNT</button>`);
+    wireDoor(b.el);
+  };
 }
 
 // ───────────────────────── intro movie ─────────────────────────
@@ -833,7 +902,7 @@ async function playIntro() {
     $("#introStart").hidden = true;
     localStorage.setItem("sadie.introSeen", "1");
     if (S.tab === "sadie") startStage();
-    if (!getMe() && (R.registrationOpen(CONFIG, NOW()) || S.store?.mode === "demo")) onboarding();
+    if (S.synced && !getMe() && signupsOpen()) onboarding();
   };
   $("#introGo").onclick = () => { ding(); finish(); };
   $("#introSkip").onclick = finish;
@@ -896,7 +965,7 @@ function showTab(name) {
 $$(".tabbar button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
 
 function renderAll() {
-  $("#modeBadge").textContent = S.store?.mode === "online" ? "● ONLINE" : "DEMO";
+  $("#modeBadge").textContent = S.store?.mode === "online" ? "● ONLINE" : S.store?.mode === "offline" ? "OFFLINE" : "DEMO";
   $("#modeBadge").classList.toggle("online", S.store?.mode === "online");
   if (S.tab === "today") renderToday();
   if (S.tab === "squad") renderSquad();
@@ -932,20 +1001,24 @@ async function boot() {
 
   S.store = await createStore(CONFIG, challengeId);
   S.uid = S.store.uid;
+  S.removed = !!CONFIG.removed?.[S.uid];
   let first = true;
-  S.store.watchPlayers((list) => {
+  S.store.watchPlayers((list, synced) => {
     S.players = list.filter((p) => !CONFIG.removed?.[p.id]);
+    S.synced = synced;
     renderAll();
-    if (first) {
+    // only once we know for sure whether they have a spot
+    if (first && (synced || getMe())) {
       first = false;
-      if (!firstVisit && !getMe() && (R.registrationOpen(CONFIG, NOW()) || S.store.mode === "demo")) onboarding();
+      const back = sessionStorage.getItem("sadie.noSpot");
+      sessionStorage.removeItem("sadie.noSpot");
+      if (!getMe() && $("#intro").hidden && (signupsOpen() || back)) onboarding();
       checkSharedScreenshot();
     }
   });
+  setTimeout(() => { if (!S.synced) { S.slow = true; if (!getMe()) renderAll(); } }, 12000);
   renderAll();
   startCompanion();
-  const joinedAs = sessionStorage.getItem("sadie.justJoined");
-  if (joinedAs) { sessionStorage.removeItem("sadie.justJoined"); setTimeout(() => { S.sadie?.celebrate(); say(`Hi ${joinedAs}! I'm the referee 😼`); }, 1200); }
   // keep countdowns & day rollover fresh
   setInterval(() => { if (S.tab === "today" && !$("#modalRoot").children.length) renderToday(); }, 60000);
 }

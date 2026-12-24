@@ -3,7 +3,7 @@
 //  - Firebase: shared Firestore leaderboard (free Spark plan), anonymous sign-in.
 // Interface: { mode, uid, watchPlayers(cb), saveProfile({name,color}), setSteps(date, n, hasProof),
 //             saveProof(date, steps, dataUrl), getProof(uid, date), setGameBest(n), leave(),
-//             account() -> {google, email} | null, useGoogle({ hasSpot, confirmSwitch }) }
+//             account() -> {google, email}, continueWithGoogle(), createSpot({name,color}), useGoogle({ hasSpot, confirmSwitch }) }
 
 const FB_VERSION = "11.0.2";
 
@@ -12,10 +12,9 @@ export async function createStore(config, challengeId) {
     try {
       return await createFirebaseStore(config.firebase, challengeId);
     } catch (err) {
-      console.error("Firebase failed, falling back to demo mode", err);
-      const s = createLocalStore(challengeId);
-      s.error = err;
-      return s;
+      // Never swap in a pretend game here: someone could "join" on their own phone only and not know.
+      console.error("Couldn't connect to Firebase", err);
+      return { mode: "offline", uid: null, error: err, account: () => ({ google: false, email: "" }), watchPlayers: () => () => {} };
     }
   }
   return createLocalStore(challengeId);
@@ -23,10 +22,24 @@ export async function createStore(config, challengeId) {
 
 function createLocalStore(challengeId) {
   const key = `sadie.local.${challengeId}`;
-  const uid = "me";
+  // Pretend Google, so the whole sign-up can be tried without a real account. "me" = not signed in
+  // (and a spot saved under "me" acts like the old spots made before Google was required).
+  const gKey = "sadie.demo.google";
+  const email = () => localStorage.getItem(gKey) || "";
+  const uidNow = () => (email() ? `g-${email()}` : "me");
+  const uid = uidNow();
+  const pick = () => new Promise((res, rej) => {
+    const d = document.createElement("div");
+    d.className = "modal-back";
+    d.innerHTML = `<div class="modal px" role="dialog"><h2 class="h2">PRETEND GOOGLE</h2><p class="small">Demo only. On the real site this is Google's own window.</p>
+      ${["sam@gmail.com", "sam.work@gmail.com", "alex@gmail.com"].map((e) => `<button class="btn btn-block" data-g="${e}">${e}</button>`).join("")}
+      <button class="btn btn-ghost btn-block" data-g="">close the window</button></div>`;
+    d.onclick = (e) => { const g = e.target.dataset?.g; if (g === undefined) return; d.remove(); g ? res(g) : rej({ code: "auth/popup-closed-by-user" }); };
+    document.body.appendChild(d);
+  });
   const listeners = new Set();
   const load = () => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } };
-  const emit = () => { const all = load(); const list = Object.entries(all).map(([id, p]) => ({ id, ...p })); listeners.forEach((cb) => cb(list)); };
+  const emit = () => { const all = load(); const list = Object.entries(all).map(([id, p]) => ({ id, ...p })); listeners.forEach((cb) => cb(list, true)); };
   const mutate = (fn) => {
     const all = load();
     all[uid] = all[uid] || { name: "", color: "#ff8fb8", days: {} };
@@ -54,10 +67,32 @@ function createLocalStore(challengeId) {
     },
     async setGameBest(n) { mutate((p) => { p.game = Math.max(p.game || 0, n); }); },
     async leave() { const all = load(); delete all[uid]; localStorage.setItem(key, JSON.stringify(all)); emit(); },
-    account() { return null; },
-    async useGoogle() { return { result: "demo" }; },
-    async joinWithGoogle(p) { await this.saveProfile(p); return { result: "joined" }; },
-    async signInWithGoogle() { return { result: "demo" }; },
+    account() { return { google: !!email(), email: email() }; },
+    async continueWithGoogle() {
+      localStorage.setItem(gKey, await pick());
+      return { result: load()[uidNow()] ? "welcome-back" : "no-spot" };
+    },
+    async createSpot(p) {
+      if (load()[uid]) return { result: "welcome-back" };
+      await this.saveProfile(p);
+      return { result: "joined" };
+    },
+    async useGoogle({ confirmSwitch } = {}) {
+      const g = await pick(), id = `g-${g}`;
+      if (load()[id] && !(await confirmSwitch?.())) return { result: "cancelled" };
+      const all = load();
+      all[id] = mergeSpots(all[id], all[uid]); delete all[uid];
+      localStorage.setItem(key, JSON.stringify(all));
+      localStorage.setItem(gKey, g);
+      return { result: "switched" };
+    },
+    demoSignOut() { localStorage.removeItem(gKey); },
+    demoOldSpot() {
+      const all = load();
+      all.me = { name: "Sam", color: "#6fc3e8", days: {}, proof: {}, joinedAt: Date.now() };
+      localStorage.setItem(key, JSON.stringify(all));
+      localStorage.removeItem(gKey);
+    },
   };
 }
 
@@ -146,24 +181,31 @@ async function createFirebaseStore(fbConfig, challengeId) {
     uid,
     account() { const u = auth.currentUser; return { google: !!u && !u.isAnonymous, email: u?.email || "" }; },
     useGoogle,
+    // cb(list, synced): synced = the list came from the server, not just this phone's saved copy.
+    // Until then we can't say someone has no spot.
     watchPlayers(cb) {
-      return fs.onSnapshot(players, (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-        (err) => console.error("leaderboard listener", err));
+      let synced = false;
+      return fs.onSnapshot(players, { includeMetadataChanges: true }, (snap) => {
+        const was = synced;
+        synced ||= !snap.metadata.fromCache;
+        if (was !== synced || snap.docChanges().length) cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })), synced);
+      }, (err) => console.error("leaderboard listener", err));
     },
-    // Join = sign in with Google + create your spot. If that Google account already has a spot
-    // (joined on another browser/phone), you just get it back — so nobody can double up.
+    // Step 1 of joining AND the only way back in: sign in, then see if that account has a spot.
+    // One Google account = one spot. It never creates one by itself.
     // NB: the popup must be the FIRST await, straight from the tap, or Safari blocks it.
-    async joinWithGoogle({ name, color }) {
-      if (auth.currentUser.isAnonymous) await authMod.signInWithPopup(auth, google());
+    async continueWithGoogle() {
+      await authMod.signInWithPopup(auth, google());
+      const exists = (await fs.getDocFromServer(fs.doc(players, auth.currentUser.uid))).exists();
+      return { result: exists ? "welcome-back" : "no-spot" };
+    },
+    // Step 2, new players only.
+    async createSpot({ name, color }) {
+      if (auth.currentUser.isAnonymous) throw new Error("sign in with Google first");
       const ref = fs.doc(players, auth.currentUser.uid);
-      if ((await fs.getDoc(ref)).exists()) return { result: "welcome-back" };
+      if ((await fs.getDocFromServer(ref)).exists()) return { result: "welcome-back" };
       await fs.setDoc(ref, { name, color, days: {}, proof: {}, joinedAt: Date.now(), ...stamp() });
       return { result: "joined" };
-    },
-    async signInWithGoogle() {
-      await authMod.signInWithPopup(auth, google());
-      const exists = (await fs.getDoc(fs.doc(players, auth.currentUser.uid))).exists();
-      return { result: exists ? "welcome-back" : "no-spot" };
     },
     async saveProfile({ name, color }) {
       if (!joined) {

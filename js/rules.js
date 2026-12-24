@@ -89,19 +89,26 @@ export function gameSummary(cfg, players, now = new Date()) {
   return { entrants, alive, statuses, pot, started, lastClosed: last, champions, over: champions.length > 0 };
 }
 
-export function currentStreak(player, goal, today) {
+/** Streaks can start from a date (fromKey), so practice days don't count once the challenge is on. */
+export function currentStreak(player, goal, today, fromKey = null) {
   let k = today;
   if ((player.days?.[k] || 0) < goal) k = addDays(k, -1);
   let n = 0;
-  while ((player.days?.[k] || 0) >= goal) { n++; k = addDays(k, -1); }
+  while ((player.days?.[k] || 0) >= goal && (!fromKey || k >= fromKey)) { n++; k = addDays(k, -1); }
   return n;
 }
 
-export function bestStreak(player, goal) {
-  const keys = Object.keys(player.days || {}).filter((k) => player.days[k] >= goal).sort();
+export function bestStreak(player, goal, fromKey = null) {
+  const keys = Object.keys(player.days || {}).filter((k) => player.days[k] >= goal && (!fromKey || k >= fromKey)).sort();
   let best = 0, run = 0, prev = null;
   for (const k of keys) { run = prev && addDays(prev, 1) === k ? run + 1 : 1; best = Math.max(best, run); prev = k; }
   return best;
+}
+
+/** Names that look the same to a person: "Weasel", "weasel ", "WEASEL!!" all match. */
+export function nameKey(name) {
+  const s = String(name || "").normalize("NFKC").toLowerCase();
+  return s.replace(/[^\p{L}\p{N}]/gu, "") || s.trim();
 }
 
 export function totalSteps(player, fromKey = null) {
