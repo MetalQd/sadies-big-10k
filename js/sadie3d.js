@@ -1,4 +1,4 @@
-// Sadie in 3D — a voxel Burmese cat rendered at low resolution and scaled up
+// Sade in 3D — a voxel Burmese cat rendered at low resolution and scaled up
 // with nearest-neighbour filtering, so it looks like chunky pixel art.
 import * as THREE from "three";
 
@@ -335,7 +335,7 @@ export function createSadie(canvas, opts = {}) {
     const P = a.p.map((v, i) => v + (b.p[i] - v) * f);
     const L = a.l.map((v, i) => v + (b.l[i] - v) * f);
     if (it > INTRO_WALK) { const o = Math.sin((it - INTRO_WALK) * 0.4) * 0.8; P[0] += o; }
-    // portrait phones: back the camera off so Sadie fits
+    // portrait phones: back the camera off so Sade fits
     if (camera.aspect < 1) { const zoom = Math.min(1.8, 0.66 / camera.aspect); for (let i = 0; i < 3; i++) P[i] = L[i] + (P[i] - L[i]) * zoom; }
     camera.position.set(...P);
     camera.lookAt(...L);
@@ -404,9 +404,9 @@ export function createSadie(canvas, opts = {}) {
   };
 }
 
-// ---------- an "actor" Sadie for 2D scenes (the grave) ----------
+// ---------- an "actor" Sade for 2D scenes (the grave) ----------
 /**
- * The same 3D Sadie, rendered into a small offscreen canvas on demand so a 2D scene can
+ * The same 3D Sade, rendered into a small offscreen canvas on demand so a 2D scene can
  * paste her in. Side-on (turned a little towards you so you still see her face).
  * @param {number} w @param {number} h  canvas size in pixels (one pixel = one art pixel)
  * @param {number} ppu  pixels per world unit
@@ -472,7 +472,7 @@ export function createSadieActor(w = 96, h = 64, ppu = 19) {
       }
       if (crouch) { torso.position.y = -0.15 * crouch; legs.forEach((l) => { l.position.y = 0.62 - 0.1 * crouch; }); }
       if (air) { legs.forEach((l, i) => { l.rotation.x = i < 2 ? -0.7 : 0.7; }); tailBase.rotation.x = 0.6; }
-      if (sleep) { // same curl-up as her nap on the Sadie tab
+      if (sleep) { // same curl-up as her nap on the Sade tab
         torso.position.y = -0.38;
         legs.forEach((l, i) => { l.position.y = 0.26; l.rotation.x = i < 2 ? -1.35 : 1.35; });
         head.rotation.set(0.28, 0.25, 0.1);

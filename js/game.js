@@ -1,4 +1,4 @@
-// Sadie's Snack Attack — catch the fish treats, dodge the cucumbers (every cat's nemesis).
+// Sade's Snack Attack — catch the fish treats, dodge the cucumbers (every cat's nemesis).
 import { SADIE_FACE, SADIE_PALETTE } from "./sprite.js";
 import { ding, chomp, eek, meow, music, gameOverJingle } from "./sound.js";
 export { ding };
@@ -23,7 +23,7 @@ function blit(ctx, { map, pal }, x, y) {
     if (pal[ch]) { ctx.fillStyle = pal[ch]; ctx.fillRect(x + i, y + j, 1, 1); }
   }));
 }
-// Sadie's eyes follow the way she's moving. Rows 8-9 hold the pupils (P) + shine (W);
+// Sade's eyes follow the way she's moving. Rows 8-9 hold the pupils (P) + shine (W);
 // each eye is 4 pixels wide, at columns 2-5 and 10-13.
 const EYES = {
   center: ["EWPE", "EEPE"],
@@ -150,7 +150,7 @@ export function createGame(canvas, { best = 0, onOver } = {}) {
       const shake = mode === "ding" && s.dingT > 0.28 ? Math.sin(s.dingT * 80) * Math.max(0, 1 - (s.dingT - 0.28) * 2) : 0;
       blit(ctx, hit ? ART.bellDown : ART.bell, bx + shake, by);
       if (mode === "ding") {
-        // Sadie's paw winds up, then SLAPS the bell
+        // Sade's paw winds up, then SLAPS the bell
         const k = s.dingT < 0.28 ? -Math.sin((s.dingT / 0.28) * Math.PI / 2) * 10 : s.dingT < 0.5 ? 0 : -Math.min(10, (s.dingT - 0.5) * 30);
         blit(ctx, ART.paw, bx + 2.5, by - 6 + k);
         if (s.dingT > 0.28) {

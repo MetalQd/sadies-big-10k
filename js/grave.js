@@ -1,6 +1,6 @@
 // The graveyard: a pixel gravestone for knocked-out players, and a little scene where
-// Sadie strolls up, poops on it, hops on top, naps, and lets them know they got LUGGED.
-// Plain 2D canvas on a 240x180 pixel grid, scaled 2x; Sadie herself is the real 3D model
+// Sade strolls up, poops on it, hops on top, naps, and lets them know they got LUGGED.
+// Plain 2D canvas on a 240x180 pixel grid, scaled 2x; Sade herself is the real 3D model
 // (sadie3d.js) rendered at the same pixel size and pasted in each frame.
 import { meow, ding, funeralMarch, plop, boing, thud } from "./sound.js";
 import { drawSprite } from "./sprite.js";
@@ -66,7 +66,7 @@ export function playGrave(canvas, { name, steps, onDone }) {
   const tufts = Array.from({ length: 40 }, () => ({ x: Math.floor(rnd() * W), h: 1 + Math.floor(rnd() * 3) }));
   const specks = Array.from({ length: 50 }, () => ({ x: Math.floor(rnd() * W), y: GROUND + 3 + Math.floor(rnd() * (H - GROUND - 4)) }));
 
-  // backup Sadie (her pixel face icon) for phones that can't do 3D
+  // backup Sade (her pixel face icon) for phones that can't do 3D
   const face2d = document.createElement("canvas");
   drawSprite(face2d);
 
@@ -192,7 +192,7 @@ export function playGrave(canvas, { name, steps, onDone }) {
     });
   }
 
-  // ---------- Sadie ----------
+  // ---------- Sade ----------
   let actor = null, rearOff = 26;
   function drawSadie(pose, cx, gy) {
     if (actor) {
@@ -226,7 +226,7 @@ export function playGrave(canvas, { name, steps, onDone }) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     const STAND_CX = STONE.x - 1 - rearOff; // so her back end is right over the mound
 
-    // where Sadie is and what she's doing
+    // where Sade is and what she's doing
     let cx = STAND_CX, gy = GROUND + 1;
     const pose = { t, face: 1 };
     if (t < T.walkIn) cx = -40;
@@ -328,9 +328,9 @@ export function playGrave(canvas, { name, steps, onDone }) {
     }
     reset(); raf = requestAnimationFrame(frame);
   };
-  // wait for the pixel font (so the name isn't in a fallback font) and the 3D Sadie, but not forever
+  // wait for the pixel font (so the name isn't in a fallback font) and the 3D Sade, but not forever
   const font = document.fonts?.load ? document.fonts.load(`16px ${FONT}`).catch(() => {}) : Promise.resolve();
-  const model = import("./sadie3d.js").then((m) => { actor = m.createSadieActor(128, 88, 26); }).catch((err) => console.warn("3D Sadie unavailable, using her face icon", err));
+  const model = import("./sadie3d.js").then((m) => { actor = m.createSadieActor(128, 88, 26); }).catch((err) => console.warn("3D Sade unavailable, using her face icon", err));
   Promise.all([font, model]).then(go);
   setTimeout(go, 2500);
 

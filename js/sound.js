@@ -1,4 +1,4 @@
-// Sounds are synthesized with WebAudio — except Sadie's real meows (audio/sadie-meows.mp3).
+// Sounds are synthesized with WebAudio — except Sade's real meows (audio/sadie-meows.mp3).
 // Game Boy-ish chiptune (pulse waves + triangle bass + noise drums), crunchy noms,
 // and a cucumber EEK.
 
@@ -16,7 +16,7 @@ function ac() {
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      queueMicrotask(loadMeows); // fetch Sadie's real meows in the background
+      queueMicrotask(loadMeows); // fetch Sade's real meows in the background
     }
     if (ctx.state === "suspended") ctx.resume()?.catch?.(() => {});
     return ctx;
@@ -122,7 +122,7 @@ export function ding() {
   });
 }
 
-// ───────────── music: "Sadie's Snack Shuffle" (original, 4/4, eighth-note grid) ─────────────
+// ───────────── music: "Sade's Snack Shuffle" (original, 4/4, eighth-note grid) ─────────────
 const _ = null;
 const SONG = {
   A: {
@@ -203,7 +203,7 @@ export function gameOverJingle() {
   note(36, t + 0.64, 0.6, { type: "triangle", vol: 0.6, dest: sfxBus });
 }
 
-// ───────────── Sadie's REAL meows ─────────────
+// ───────────── Sade's REAL meows ─────────────
 // One recording (audio/sadie-meows.mp3) holding 8 meows; these are [start, end, peak] in seconds,
 // found by scanning the loudness. Played as slices of one decoded buffer (an "audio sprite").
 const MEOWS = [
@@ -239,7 +239,7 @@ function realMeow() {
   src.start(t, start, dur);
 }
 
-/** A meow from Sadie herself. Only ever her real voice: if it's still loading, she meows as soon
+/** A meow from Sade herself. Only ever her real voice: if it's still loading, she meows as soon
  *  as it's ready (or skips this one if that takes too long). */
 export function meow() {
   if (!ac()) return;
@@ -248,7 +248,7 @@ export function meow() {
   loadMeows()?.then(() => { if (meowBuf && performance.now() - asked < 1500) realMeow(); });
 }
 
-// ───────────── intro soundtrack: "Sadie's Theme" ─────────────
+// ───────────── intro soundtrack: "Sade's Theme" ─────────────
 // 0–5s: build-up while she walks (synced to the 5s walk in sadie3d.js) → 10K fanfare → title loop.
 const INTRO = {
   walk: {

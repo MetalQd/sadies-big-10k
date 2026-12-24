@@ -1,12 +1,12 @@
-# 🐾 Sadie's Big 10K Step Challenge
+# 🐾 Sade's Big 10K Step Challenge
 
 Walk **10,000 steps every day**. Miss one and you're out. Everyone puts in **$25** — **last one standing wins the pot.**
-Refereed by Sadie, a chocolate Burmese cat.
+Refereed by Sade, a chocolate Burmese cat.
 
 - 100% free: GitHub Pages (hosting) + Firebase Spark plan (shared leaderboard) — no credit card
 - Installs like an app from Chrome (Android) or Safari (iPhone) — no app store
 - 📸 Reads steps from a screenshot of Samsung Health / Apple Health / Google Fit, and saves it as proof
-- 3D pixel-art Sadie intro movie, Sadie who hangs out in the corner, and the **Snack Attack** mini game
+- 3D pixel-art Sade intro movie, Sade who hangs out in the corner, and the **Snack Attack** mini game
 
 ---
 
@@ -62,15 +62,15 @@ walked the most that day wins; an exact tie splits the pot. The app tracks the p
 Phones don't let websites read health data (Samsung Health, Apple Health and Health Connect only talk to
 native apps, and Samsung's API needs partner approval), so the app uses screenshots instead:
 
-- **Samsung Health / any Android:** install the app, screenshot your steps → **Share → Sadie's Big 10K**.
-  Sadie reads the number and saves the screenshot as proof.
+- **Samsung Health / any Android:** install the app, screenshot your steps → **Share → Sade's Big 10K**.
+  Sade reads the number and saves the screenshot as proof.
 - **iPhone:** screenshot the Health app → in the app tap **📸 READ FROM SCREENSHOT**.
 - Or just type the number in. Friends can tap anyone on the Squad board and check their 📸 proofs.
 
 ## Handy things
 
 - **Preview any date (local testing only):** run it locally and add `?now=2027-01-06T10:00` to the URL to see day 6.
-- **Change Sadie's photos:** drop images in `/images` and list them in `sadiePhotos` in `js/config.js`.
+- **Change Sade's photos:** drop images in `/images` and list them in `sadiePhotos` in `js/config.js`.
 - **Change the icon:** edit the pixel map in `js/sprite.js`, then run `node tools/make-icons.mjs`.
 - **Run locally:** `node tools/serve.mjs` → http://localhost:8080
 - **Test the rules logic:** `node tools/test-rules.mjs`

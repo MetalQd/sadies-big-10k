@@ -1,4 +1,4 @@
-// node tools/make-icons.mjs — renders the pixel Sadie sprite into PNG app icons (no dependencies).
+// node tools/make-icons.mjs — renders the pixel Sade sprite into PNG app icons (no dependencies).
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 

@@ -268,7 +268,7 @@ function renderToday() {
         <button data-nav="1" ${k >= today ? "disabled" : ""} aria-label="Next day">▶</button>
       </div>
       <div class="steps-big ${n >= GOAL ? "done" : ""}">${fmt(n)}</div>
-      <div class="steps-of">${n >= GOAL ? "✨ SAFE! Sadie approves ✨" : `of ${fmt(GOAL)} · <b>${fmt(GOAL - n)}</b> to go`}</div>
+      <div class="steps-of">${n >= GOAL ? "✨ SAFE! Sade approves ✨" : `of ${fmt(GOAL)} · <b>${fmt(GOAL - n)}</b> to go`}</div>
       <div class="pbar">${segs}<span class="paw" style="left:${Math.max(4, Math.min(96, pct * 100))}%">🐾</span></div>
       ${controls}
       ${saveNag}
@@ -333,7 +333,7 @@ async function logSteps(date, n, proofImg = null) {
   if (before < GOAL && n >= GOAL) {
     S.sadie?.celebrate();
     confetti();
-    toast(`${dayLabel(date)} is SAFE! 🎉<br>Sadie is so proud`);
+    toast(`${dayLabel(date)} is SAFE! 🎉<br>Sade is so proud`);
     say("10K!!! You survive another day 💖");
   } else {
     S.sadie?.walkFor(2);
@@ -359,7 +359,7 @@ async function handleShot(file) {
   if (!me) return onboarding();
   let date = R.isOpen(CONFIG, S.viewDate, NOW()) ? S.viewDate : TODAY();
   const m = modal(`<h2 class="h2">📸 READING SCREENSHOT</h2>
-    <div class="loader"><canvas></canvas><div class="small muted" style="margin-top:8px">Sadie is squinting at the numbers…</div><div class="bar2"><b></b></div></div>`);
+    <div class="loader"><canvas></canvas><div class="small muted" style="margin-top:8px">Sade is squinting at the numbers…</div><div class="bar2"><b></b></div></div>`);
   drawSprite($(".loader canvas", m.el));
   let candidates = [];
   try {
@@ -499,7 +499,7 @@ function playerModal(p) {
   $$("[data-proof]", m.el).forEach((b) => (b.onclick = () => showProof(p, b.dataset.proof)));
 }
 
-/** A knocked-out player's grave. Sadie pays her respects (in her own way). */
+/** A knocked-out player's grave. Sade pays her respects (in her own way). */
 function graveModal(p) {
   const st = p._st || R.playerStatus(CONFIG, p, NOW());
   // final total: day 1 up to and including the day they went out
@@ -507,8 +507,8 @@ function graveModal(p) {
     ? R.totalSteps(p) // knocked out by the referee: every step they ever logged
     : Object.entries(p.days || {}).reduce((s, [k, v]) => (k >= CONFIG.startDate && k <= st.day ? s + (v || 0) : s), 0);
   const m = modal(`<h2 class="h2" style="margin-top:0">🪦 HERE LIES ${esc(p.name)}</h2>
-    <div class="grave-wrap"><canvas class="grave-canvas" aria-label="${esc(p.name)}'s gravestone: ${fmt(total)} steps. Sadie poops on it, naps on top, and says you got lugged."></canvas></div>
-    <p class="small muted center" style="margin:8px 0 0">${st.knocked ? "Knocked out by the referee." : st.noProof ? `No screenshot on day ${st.dayNum}, so it didn't count.` : `Missed 10K on day ${st.dayNum} with ${fmt(st.steps)} steps.`} Sadie has thoughts.</p>
+    <div class="grave-wrap"><canvas class="grave-canvas" aria-label="${esc(p.name)}'s gravestone: ${fmt(total)} steps. Sade poops on it, naps on top, and says you got lugged."></canvas></div>
+    <p class="small muted center" style="margin:8px 0 0">${st.knocked ? "Knocked out by the referee." : st.noProof ? `No screenshot on day ${st.dayNum}, so it didn't count.` : `Missed 10K on day ${st.dayNum} with ${fmt(st.steps)} steps.`} Sade has thoughts.</p>
     <div class="row" style="justify-content:center;margin-top:10px">
       <button class="btn" data-act="again">▶ AGAIN</button>
       <button class="btn btn-sky" data-act="stats">📊 THEIR STATS</button>
@@ -544,13 +544,13 @@ function rulesModal() {
       <li>Sign-ups close once day 1 is locked.</li>
       <li><b>Screenshots are required.</b> From day 1, steps only count if you log them with a screenshot of your health app 📸. No screenshot = the day doesn't count. Anyone can tap 📸 to check.</li>
     </ol>
-    <p class="small muted">The app tracks the pot but doesn't hold any money — collect &amp; pay out between yourselves. Sadie's rulings are final. 🐾</p>`);
+    <p class="small muted">The app tracks the pot but doesn't hold any money — collect &amp; pay out between yourselves. Sade's rulings are final. 🐾</p>`);
 }
 
 async function invite() {
   const url = new URL(location.href.split("?")[0]);
   if (challengeId !== CONFIG.challengeId) url.searchParams.set("c", challengeId);
-  const text = `Join Sadie's Big 10K Step Challenge 🐾 ${money(CONFIG.buyIn)} buy-in, 10k steps a day, last one standing wins the pot!`;
+  const text = `Join Sade's Big 10K Step Challenge 🐾 ${money(CONFIG.buyIn)} buy-in, 10k steps a day, last one standing wins the pot!`;
   try {
     if (navigator.share) return await navigator.share({ title: CONFIG.appName, text, url: url.href });
   } catch { return; }
@@ -566,10 +566,10 @@ async function renderPlay() {
   const best = Math.max(localBest, me?.game || 0);
   const top = allPlayers().filter((p) => p.game).sort((a, b) => b.game - a.game).slice(0, 3);
   el.innerHTML = `
-    <div class="card px game-wrap"><canvas id="gameCanvas" aria-label="Sadie's Snack Attack game"></canvas></div>
+    <div class="card px game-wrap"><canvas id="gameCanvas" aria-label="Sade's Snack Attack game"></canvas></div>
     <div class="card px">
-      <h2>🐟 SADIE'S SNACK ATTACK</h2>
-      <p class="small" style="margin-top:0">Drag (or use ← →) to move Sadie. Catch fish, grab golden fish for +5, and dodge the cucumbers — 3 scares and she's done.</p>
+      <h2>🐟 SADE'S SNACK ATTACK</h2>
+      <p class="small" style="margin-top:0">Drag (or use ← →) to move Sade. Catch fish, grab golden fish for +5, and dodge the cucumbers — 3 scares and she's done.</p>
       <div class="row spread"><span class="pixel" style="font-size:10px">YOUR BEST</span><span class="pixel" id="myBest">${best}</span></div>
       <button class="btn btn-block" id="soundBtn" style="margin-top:12px">${isMuted() ? "🔇 SOUND: OFF" : "🔊 SOUND: ON"}</button>
       ${top.length ? `<h2 style="margin-top:16px">🏆 TOP CATS</h2>${top.map((p, i) => `<div class="row spread small"><span>${["🥇", "🥈", "🥉"][i]} ${esc(p.name)}</span><b>${p.game}</b></div>`).join("")}` : ""}
@@ -590,7 +590,7 @@ async function renderPlay() {
   });
 }
 
-// ───────────────────────── SADIE ─────────────────────────
+// ───────────────────────── SADE ─────────────────────────
 function renderSadie() {
   const el = $("#tab-sadie");
   el.innerHTML = `
@@ -598,7 +598,7 @@ function renderSadie() {
       <h2>🐱 MEET THE REFEREE</h2>
       <ul class="facts">${CONFIG.sadieFacts.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
     </div>
-    <div class="card px stage"><canvas id="stageCanvas" aria-label="3D pixel Sadie"></canvas></div>
+    <div class="card px stage"><canvas id="stageCanvas" aria-label="3D pixel Sade"></canvas></div>
     <div class="row wrap" style="justify-content:center">
       <button class="btn btn-pink" data-s="pet">💕 PET</button>
       <button class="btn btn-butter" data-s="party">🎉 PARTY</button>
@@ -607,9 +607,9 @@ function renderSadie() {
     </div>
     <button class="btn btn-block" data-s="intro">▶ REPLAY THE INTRO MOVIE</button>
     <div class="card px">
-      <h2>📷 SADIE GALLERY</h2>
+      <h2>📷 SADE GALLERY</h2>
       <div class="gallery">
-        ${CONFIG.sadiePhotos.map((p, i) => `<figure class="photo" data-i="${i}"><img src="${esc(p.src)}" alt="${esc(p.caption || "Sadie")}" loading="lazy" /><figcaption>${esc(p.caption || "")}</figcaption></figure>`).join("")}
+        ${CONFIG.sadiePhotos.map((p, i) => `<figure class="photo" data-i="${i}"><img src="${esc(p.src)}" alt="${esc(p.caption || "Sade")}" loading="lazy" /><figcaption>${esc(p.caption || "")}</figcaption></figure>`).join("")}
       </div>
     </div>`;
 
@@ -618,7 +618,7 @@ function renderSadie() {
     $("img", f).onerror = () => { f.hidden = true; };
     f.onclick = () => {
       const p = CONFIG.sadiePhotos[+f.dataset.i];
-      modal(`<img class="proof-img" src="${esc(p.src)}" alt="${esc(p.caption || "Sadie")}" /><p class="center" style="margin-bottom:0">${esc(p.caption || "")}</p>`);
+      modal(`<img class="proof-img" src="${esc(p.src)}" alt="${esc(p.caption || "Sade")}" /><p class="center" style="margin-bottom:0">${esc(p.caption || "")}</p>`);
     };
   });
 
@@ -644,7 +644,7 @@ async function startStage() {
     if (S.tab !== "sadie" || !document.contains(c)) return;
     S.stage = createSadie(c, { mode: "companion", pixelSize: 2 });
     c.onclick = () => { S.stage?.pet(); meow(); };
-  } catch (err) { console.warn("3D unavailable", err); c.replaceWith(Object.assign(document.createElement("p"), { className: "center", textContent: "🐱 (3D Sadie needs WebGL)" })); }
+  } catch (err) { console.warn("3D unavailable", err); c.replaceWith(Object.assign(document.createElement("p"), { className: "center", textContent: "🐱 (3D Sade needs WebGL)" })); }
 }
 
 // ───────────────────────── ME ─────────────────────────
@@ -679,11 +679,11 @@ function renderMe() {
       <p class="small" style="margin-top:0">Phones don't let websites read health data, so here's the quickest way:</p>
       <details open><summary>🟦 SAMSUNG HEALTH</summary><ol class="steps-list small">
         <li>Open Samsung Health and take a screenshot of your steps</li>
-        <li>Tap <b>Share</b> on the screenshot → choose <b>Sadie's Big 10K</b> (needs the app installed)</li>
-        <li>Sadie reads the number → tap <b>Save</b>. Done, with proof!</li></ol></details>
+        <li>Tap <b>Share</b> on the screenshot → choose <b>Sade's Big 10K</b> (needs the app installed)</li>
+        <li>Sade reads the number → tap <b>Save</b>. Done, with proof!</li></ol></details>
       <details><summary>🍎 IPHONE (APPLE HEALTH)</summary><ol class="steps-list small">
         <li>Screenshot the Health app's Steps page</li>
-        <li>In Sadie's Big 10K, tap the <b>📸 screenshot</b> button on the Today tab and pick it</li></ol></details>
+        <li>In Sade's Big 10K, tap the <b>📸 screenshot</b> button on the Today tab and pick it</li></ol></details>
       <details><summary>🟩 GOOGLE FIT / FITBIT / ANYTHING</summary><ol class="steps-list small">
         <li>Screenshot it and share it to the app (Android) or use the <b>📸 screenshot</b> button on the Today tab</li>
         <li>From day 1 a screenshot is required: typed numbers only work for practice days</li></ol></details>
@@ -699,7 +699,7 @@ function renderMe() {
       ${S.store.error ? `<p class="small" style="color:#c0392b">Couldn't connect to Firebase: ${esc(S.store.error.message)}</p>` : ""}
       ${me ? `<button class="btn btn-ghost" data-act="leave">Leave this challenge</button>` : ""}
     </div>
-    <p class="center small muted">Made with 💕 for Sadie · v1</p>`;
+    <p class="center small muted">Made with 💕 for Sade · v1</p>`;
 
   $('[data-act="google"]', el)?.addEventListener("click", googleFlow);
   $('[data-act="signin"]', el)?.addEventListener("click", googleSignIn);
@@ -710,7 +710,7 @@ function renderMe() {
   $('[data-act="invite"]', el).onclick = invite;
   $("#demoToggle")?.addEventListener("change", (e) => { S.demoFriends = e.target.checked; localStorage.setItem("sadie.demoFriends", e.target.checked ? "1" : "0"); renderAll(); });
   $('[data-act="leave"]', el)?.addEventListener("click", () => {
-    const m = modal(`<h2 class="h2">LEAVE?</h2><p>This deletes your steps from <b>${esc(challengeId)}</b>. Sadie will be sad. 😿</p>
+    const m = modal(`<h2 class="h2">LEAVE?</h2><p>This deletes your steps from <b>${esc(challengeId)}</b>. Sade will be sad. 😿</p>
       <div class="row"><button class="btn" data-no>STAY</button><button class="btn btn-pink" data-yes>LEAVE</button></div>`);
     $("[data-no]", m.el).onclick = m.close;
     $("[data-yes]", m.el).onclick = async () => { await S.store.leave(); m.close(); toast("You left the challenge"); renderAll(); };

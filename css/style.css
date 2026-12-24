@@ -1,6 +1,6 @@
-/* ✿ Sadie's Big 10K — kawaii pixel styles ✿ */
+/* ✿ Sade's Big 10K — kawaii pixel styles ✿ */
 :root {
-  --ink: #4a2c1d;          /* Sadie brown, used for outlines & text */
+  --ink: #4a2c1d;          /* Sade brown, used for outlines & text */
   --ink-soft: #8a6a5a;
   --bg: #fff0f5;
   --card: #fffaf4;
@@ -214,7 +214,7 @@ label.lbl { font-family: var(--pixel-font); font-size: 9px; display: block; marg
 .daycell.miss { background: var(--ghost); }
 .daycell button { background: none; border: none; padding: 0; font-size: 14px; }
 
-/* ---------- Sadie tab ---------- */
+/* ---------- Sade tab ---------- */
 .stage { height: 260px; padding: 0; overflow: hidden; background: linear-gradient(#ffe3ee, #fff6f9); position: relative; }
 .stage canvas { width: 100%; height: 100%; display: block; }
 .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -231,7 +231,7 @@ label.lbl { font-family: var(--pixel-font); font-size: 9px; display: block; marg
 .game-wrap { padding: 8px; }
 #gameCanvas { width: 100%; aspect-ratio: 2 / 3; display: block; touch-action: none; border: 3px solid var(--ink); background: #fff3f7; }
 
-/* ---------- companion Sadie ---------- */
+/* ---------- companion Sade ---------- */
 .companion {
   position: fixed; z-index: 8; width: 96px; height: 96px; cursor: pointer;
   right: max(2px, calc(50vw - 260px + 2px));

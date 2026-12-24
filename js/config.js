@@ -1,7 +1,7 @@
 // ✿ Edit this file to set up your challenge ✿
 export const CONFIG = {
-  appName: "Sadie's Big 10K Step Challenge",
-  shortName: "Sadie's Big 10K",
+  appName: "Sade's Big 10K Step Challenge",
+  shortName: "Sade's Big 10K",
 
   // ── Survival rules ──────────────────────────────────────────────
   // Walk `goal` steps EVERY day from startDate. Miss one day and you're out.
@@ -19,7 +19,7 @@ export const CONFIG = {
   // A link with ?c=another-name starts a separate game.
   challengeId: "sadie-squad",
 
-  // ── Sadie stuff ────────────────────────────────────────────────
+  // ── Sade stuff ────────────────────────────────────────────────
   sadiePhotos: [
     { src: "images/sadie-01.jpg", caption: "Bandana day on the big yellow bed" },
     { src: "images/sadie-02.jpg", caption: "Berry serious business" },
@@ -30,7 +30,7 @@ export const CONFIG = {
     { src: "images/sadie-07.jpg", caption: "Professional nap supervisor" },
   ],
   sadieFacts: [
-    "Sadie is a chocolate brown Burmese 🍫",
+    "Sade is a chocolate brown Burmese 🍫",
     "Her eyes are a spooky yellow-green 👀",
     "She wears a pink bell so you hear her coming 🔔",
     "Burmese cats are nicknamed 'bricks wrapped in silk' — she is very chonk 🧱",
@@ -41,7 +41,7 @@ export const CONFIG = {
   proofRequired: true,
 
   // ── Referee's decisions ────────────────────────────────────────
-  // Players Sadie has knocked out by hand (player id → note). They show as OUT with a
+  // Players Sade has knocked out by hand (player id → note). They show as OUT with a
   // gravestone straight away, even before day 1, and can't win the pot.
   knockedOut: {
     "wF5VayMI8fRHFehg6ngZGEPJhFY2": "Ja: asked to be killed (15 Dec 2026)",

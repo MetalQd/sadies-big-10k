@@ -56,7 +56,7 @@ const ICONS = {
     ],
     pal: { X: "#7fc8f0", L: "#d6efff", E: "#1d120a" },
   },
-  sadie: { // tiny Sadie
+  sadie: { // tiny Sade
     map: mirror([
       "X.....",
       "XX....",

@@ -1,4 +1,4 @@
-// Pixel-art Sadie face (16x16) with her pink bell collar.
+// Pixel-art Sade face (16x16) with her pink bell collar.
 // Shared by the in-app logo and the icon generator (tools/make-icons.mjs).
 export const SADIE_FACE = [
   "................",
