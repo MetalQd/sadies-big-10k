@@ -89,8 +89,10 @@ const old = { id: "a", name: "A", joinedAt: Date.parse("2026-12-14T09:00:00+13:0
 const T0 = at("2027-01-02T23:59:59+13:00"), T1 = at("2027-01-03T00:00:00+13:00");
 const withReset = (mode, testers = {}) => ({ ...CONFIG, reset: { ...CONFIG.reset, mode, testers } });
 const left = (c, t) => [old, late].filter((p) => !R.isCleared(c, p, t)).map((p) => p.id).join("");
-assert.equal(CONFIG.reset.mode, "off", "the real config must stay off until it's decided");
-assert.equal(left(CONFIG, T1), "ab");
+assert.equal(CONFIG.reset.mode, "all", "decided 25 Dec 2026: everyone starts fresh");
+assert.equal(left(CONFIG, T0), "ab");
+assert.equal(left(CONFIG, T1), "");
+assert.equal(left(withReset("off"), T1), "ab");
 assert.equal(left(withReset("all"), T0), "ab");
 assert.equal(left(withReset("all"), T1), "");
 assert.equal(left(withReset("testers", { b: "tester" }), T0), "ab");
@@ -102,4 +104,10 @@ assert.equal(R.isRemoved(withReset("all"), spare, T0), true);
 assert.equal(R.isRemoved(withReset("all"), spare, T1), false);
 assert.equal(R.isRemoved(withReset("testers"), spare, T1), true);
 assert.equal(R.resetText(CONFIG).toLowerCase(), "12:00 am on sunday 3 january (nz time)");
+// knocked out in practice: still out just before, fresh after joining again, unless there's no full reset
+const ja = { id: Object.keys(CONFIG.knockedOut)[0], name: "Ja", days: {}, proof: {}, joinedAt: +T1 };
+assert.equal(R.playerStatus(CONFIG, ja, T0).knocked, true);
+assert.equal(R.playerStatus(CONFIG, ja, T1).out, false);
+assert.equal(R.playerStatus(withReset("off"), ja, T1).knocked, true);
+assert.equal(R.playerStatus(CONFIG, ja, at("2027-01-04T13:00")).day, "2027-01-03", "missing day 1 for real still counts");
 console.log("day 1 reset OK");

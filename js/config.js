@@ -24,7 +24,7 @@ export const CONFIG = {
   //   mode "testers" = only the player ids listed in testers
   //   mode "all"     = everyone (they have to join again before signupsClose)
   // Anyone cleared can join again with the same Google account while sign-ups are open.
-  reset: { mode: "off", at: "2027-01-03T00:00:00+13:00", testers: {} },
+  reset: { mode: "all", at: "2027-01-03T00:00:00+13:00", testers: {} },
 
   // You have until this hour (24h clock) the NEXT day to log a day's steps.
   // e.g. 12 → Monday's steps must be in by Tuesday 12:00 noon.
@@ -61,6 +61,8 @@ export const CONFIG = {
   // ── Referee's decisions ────────────────────────────────────────
   // Players Sade has knocked out by hand (player id → note). They show as OUT with a
   // gravestone straight away, even before day 1, and can't win the pot.
+  // A full reset (reset.mode "all") ends these too, so anyone knocked out in practice starts fresh.
+  // (So a line added here after the reset does nothing until isKnocked in rules.js is changed.)
   knockedOut: {
     "wF5VayMI8fRHFehg6ngZGEPJhFY2": "Ja: asked to be killed (15 Dec 2026)",
   },

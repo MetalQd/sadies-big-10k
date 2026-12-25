@@ -60,6 +60,11 @@ export function isRemoved(cfg, id, now = new Date()) {
   return !!cfg.removed?.[id] && !(cfg.reset?.mode === "all" && resetDone(cfg, now));
 }
 
+/** Knocked out by hand? A full reset ends that too, so a practice knock-out doesn't follow anyone into the real game. */
+export function isKnocked(cfg, id, now = new Date()) {
+  return !!cfg.knockedOut?.[id] && !(cfg.reset?.mode === "all" && resetDone(cfg, now));
+}
+
 /** When the reset happens, in words, e.g. "12:00 am on Sunday 3 January (NZ time)". */
 export function resetText(cfg) {
   const t = new Date(cfg.reset.at), timeZone = cfg.timeZone;
@@ -83,7 +88,7 @@ export function countedSteps(cfg, player, key) {
 /** For one player: { out: false } or { out: true, day, dayNum, steps, noProof } */
 export function playerStatus(cfg, player, now = new Date()) {
   // knocked out by the referee (config.knockedOut): out no matter what
-  if (cfg.knockedOut?.[player.id]) return { out: true, knocked: true, day: null, dayNum: 0, steps: 0 };
+  if (isKnocked(cfg, player.id, now)) return { out: true, knocked: true, day: null, dayNum: 0, steps: 0 };
   const last = lastClosedDay(cfg, now);
   if (!last) return { out: false };
   for (let k = cfg.startDate; k <= last; k = addDays(k, 1)) {

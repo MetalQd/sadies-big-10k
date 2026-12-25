@@ -78,6 +78,9 @@ const getMe = () => S.players.find((p) => p.id === S.uid && p.name) || null;
 const stepsOf = (p, k) => p?.days?.[k] || 0;
 const signupsOpen = () => R.registrationOpen(CONFIG, NOW());
 const closesText = () => R.signupsCloseText(CONFIG);
+// before a full reset: tell everyone they'll have to join again
+const resetNote = () => (CONFIG.reset?.mode === "all" && NOW() < new Date(CONFIG.reset.at)
+  ? `<b>Everyone starts fresh at ${esc(R.resetText(CONFIG))}</b>: join again after that, even if you're in now. Sign-ups close <b>${esc(closesText())}</b>.` : "");
 // once the challenge is on, streaks & badges start from day 1 (practice days don't count)
 const countFrom = () => (TODAY() >= CONFIG.startDate ? CONFIG.startDate : null);
 const summary = () => R.gameSummary(CONFIG, allPlayers(), NOW());
@@ -150,13 +153,13 @@ function statusBanner(me, g) {
   const close = R.closeTime(today, CONFIG.graceHour);
   if (me && (g.statuses.get(me.id) || R.playerStatus(CONFIG, me, NOW())).knocked) {
     return `<div class="status px"><div class="big">R.I.P. 🪦</div><span class="pill out">OUT</span>
-      <div class="sub">The referee has ruled: you're out. Check your grave on the Squad tab. You can still log for fun &amp; cheer everyone on. Pot: <b>${money(g.pot)}</b></div></div>`;
+      <div class="sub">The referee has ruled: you're out. Check your grave on the Squad tab. You can still log for fun &amp; cheer everyone on. Pot: <b>${money(g.pot)}</b>${resetNote() ? `<br>${resetNote()}` : ""}</div></div>`;
   }
   if (!g.started) {
     const d = R.daysBetween(today, CONFIG.startDate);
     return `<div class="status px">
       <div class="big">${d === 1 ? "STARTS TOMORROW" : `STARTS IN ${d} DAYS`}</div><span class="pill wait">${signupsOpen() ? "SIGN-UPS OPEN" : "SIGN-UPS CLOSED"}</span>
-      <div class="sub">Day 1 is <b>${esc(prettyDate(CONFIG.startDate))}</b>.${S.synced || g.entrants.length ? ` Pot so far: <b>${money(g.pot)}</b> (${g.entrants.length} ${g.entrants.length === 1 ? "player" : "players"}).` : ""}<br><span class="muted small">Practice logging now — practice days don't count.<br>Sign-ups ${signupsOpen() ? "close" : "closed"} <b>${esc(closesText())}</b>.${CONFIG.reset?.mode === "all" && NOW() < new Date(CONFIG.reset.at) ? `<br><b>Everyone starts fresh at ${esc(R.resetText(CONFIG))}</b>: join again after that, even if you're in now.` : ""}</span></div>
+      <div class="sub">Day 1 is <b>${esc(prettyDate(CONFIG.startDate))}</b>.${S.synced || g.entrants.length ? ` Pot so far: <b>${money(g.pot)}</b> (${g.entrants.length} ${g.entrants.length === 1 ? "player" : "players"}).` : ""}<br><span class="muted small">Practice logging now — practice days don't count.<br>${resetNote() || `Sign-ups ${signupsOpen() ? "close" : "closed"} <b>${esc(closesText())}</b>.`}</span></div>
     </div>`;
   }
   if (g.over) {
@@ -556,6 +559,7 @@ function rulesModal() {
       <li><b>Last one standing wins the whole pot.</b></li>
       <li>If everyone left gets knocked out on the same day, whoever walked the most that day wins. Exact tie = split.</li>
       <li><b>One spot per person.</b> New phone? Sign in with the same Google account. Don't join again.</li>
+      ${resetNote() ? `<li>${resetNote()}</li>` : ""}
       <li>Sign-ups ${signupsOpen() ? "close" : "closed"} <b>${esc(closesText())}</b>. Players can still sign in after that.</li>
       <li><b>Screenshots are required</b>, practice days too: log your steps with a screenshot of your health app 📸. From day 1, no screenshot = the day doesn't count. Anyone can tap 📸 to check.</li>
     </ol>
@@ -739,7 +743,7 @@ function meCard(me) {
       ${acc.google ? `<div class="small muted" style="overflow-wrap:anywhere">${esc(acc.email)}</div>` : ""}</div>
       <button class="btn" data-act="edit">EDIT</button></div>
     ${acc.google
-      ? `<p class="small" style="margin-bottom:0">🔒 Your spot is saved to this Google account. On a new phone or browser, tap <b>CONTINUE WITH GOOGLE</b> and pick the same one. Don't join again.</p>
+      ? `<p class="small" style="margin-bottom:0">🔒 Your spot is saved to this Google account. On a new phone or browser, tap <b>CONTINUE WITH GOOGLE</b> and pick the same one. ${resetNote() || "Don't join again."}</p>
         <button class="btn btn-ghost" data-act="continue">Not you? Switch account</button>`
       : `<p class="small">⚠️ Your spot only lives in <b>this browser</b>. Save it to Google so you can't lose it.</p>
         <button class="btn btn-pink btn-block" data-act="google">🔒 SAVE MY SPOT WITH GOOGLE</button>`}`;
@@ -846,7 +850,7 @@ function profileForm(editing = false) {
     <input id="nm" type="text" maxlength="20" autocomplete="nickname" value="${esc(me?.name || localStorage.getItem("sadie.name") || "")}" placeholder="e.g. Steph" />
     <label class="lbl">YOUR COLOUR</label>
     <div class="swatches">${COLORS.map((c) => `<button style="background:${c}" data-col="${c}" class="${c === color ? "sel" : ""}" aria-label="Colour ${c}"></button>`).join("")}</div>
-    ${editing ? "" : `<label class="small row" style="margin-top:14px;align-items:flex-start"><input type="checkbox" id="agree" style="margin-top:4px"/> <span>I'm in for <b>${money(CONFIG.buyIn)}</b>, and this is my only spot. I'll walk ${fmt(GOAL)} steps every day from ${esc(prettyDate(CONFIG.startDate))} — miss one and I'm out.</span></label>`}
+    ${editing ? "" : `<label class="small row" style="margin-top:14px;align-items:flex-start"><input type="checkbox" id="agree" style="margin-top:4px"/> <span>I'm in for <b>${money(CONFIG.buyIn)}</b>, and this is my only spot. I'll walk ${fmt(GOAL)} steps every day from ${esc(prettyDate(CONFIG.startDate))} — miss one and I'm out.</span></label>${resetNote() ? `<p class="small">This is a practice spot. ${resetNote()}</p>` : ""}`}
     <button class="btn btn-pink btn-block btn-big" data-act="go" style="margin-top:14px">${editing ? "SAVE" : "I'M IN! 🐾"}</button>
     ${editing ? "" : `<button class="btn btn-ghost btn-block" data-act="rules">read the full rules</button>`}`);
   drawSprite($("canvas", m.el));
@@ -864,9 +868,11 @@ function profileForm(editing = false) {
     localStorage.setItem("sadie.name", name);
     go.disabled = true;
     let result;
+    const fresh = S.cleared; // joining again after the reset
     try { editing ? await S.store.saveProfile({ name, color }) : ({ result } = await S.store.createSpot({ name, color, now: NOW() })); }
     catch (err) { console.error(err); go.disabled = false; return toast("Couldn't save 😿 Check your connection"); }
     m.close();
+    if (fresh && result === "joined") localStorage.removeItem("sadie.gameBest"); // snack scores start fresh too
     if (result === "welcome-back") toast("Welcome back! You're already in 💖");
     else if (!editing) { toast(`Welcome, ${esc(name)}! 💖`); S.sadie?.celebrate(); say(`Hi ${name}! I'm the referee 😼`); }
     renderAll();
